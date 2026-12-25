@@ -79,7 +79,8 @@ The staff portal intentionally uses `localStorage` as primary storage. Netlify B
 | `gc_acks_<staffKey>` | JSON array of acknowledged policy IDs |
 | `gc_activity_<staffKey>` | JSON array of activity log entries |
 | `gc_milestone_<staffKey>` | Last milestone acknowledgement count reached |
-| `gc_staff_list` | JSON array — last staff list received from the server, so the sign-in screen shows new staff immediately |
+| `gc_staff_list`, `gc_policy_list` | JSON arrays — last staff and policy lists received from the server (used until the live lists arrive, and offline) |
+| `gc_mins_<file>` | Reading time measured when an uploaded document is opened |
 
 `<staffKey>` is always `staffName.replace(/\s+/g, '_')`. This convention is used identically in `track.mjs` and `admin-data.mjs`. **Never change this pattern** — it is the join key between localStorage and Netlify Blobs.
 
@@ -325,11 +326,21 @@ Light and dark mode via `data-theme="light|dark"` on `<html>`. Text size via `da
 - Each acknowledgement sends `action: 'ack'` with `method` (`quiz` | `offline_quiz` | `direct`) and the quiz score. On login, acks held only on the device are uploaded via merge-only `sync_acks` (keeping the device's `gc_ack_date_*` date, flagged `legacy`).
 - Admin auth is checked by the server (`?action=login`); the password is no longer in `admin.html`. `ADMIN_PASSWORD` (env) always works; a password changed in Settings is stored hashed in `gc_portal_config/admin_auth`. Optional env: `SESSION_SECRET` (otherwise generated once and kept in Blobs).
 
+## Audit notes (Dec 2026)
+
+- **Staff lists are always shown alphabetically** (`sortNames`) in the portal and the admin console, whatever order they are stored in.
+- **AI needs a staff session.** `POST /api/ai` requires `token` (use `aiRequest()` in `index.html`); without it the endpoint returns 401 `LOGIN_REQUIRED`. The full policy text is sent (up to 60,000 characters) for chat, summaries and quizzes via `policyText(p)`, whether or not the policy is open.
+- **Quiz requests** go through `preloadQuiz()` / `_quizJob`: a late answer for another policy is discarded, and Acknowledge waits for the quiz. Closing a part-answered quiz makes new questions.
+- **AI output and policy fields are untrusted**: use `escH()` / `formatAI()` before putting them in `innerHTML`.
+- **Filters**: set state with `setTier` / `setSite` / `setCat`; `syncFilterButtons()` (called by `render()`) highlights the side menu and phone buttons.
+- **Offline** (`public/sw.js`): network first, saved copy only when the network fails or is slow. Never touches `/admin*` or `/api/*` except `/api/policy-file`. Change `CACHE` if the caching rules change.
+- **Admin password**: the original default was readable in the old page. It stops working once a password is set in Settings, even if `ADMIN_PASSWORD` still holds it.
+
 ## Known Issues to Fix (Prioritised)
 
 1. **`admin.html` is broken** — cannot add staff, compliance overview non-functional. Needs a full rebuild. See the admin spec below.  
      
-2. **No service worker / manifest** — `manifest.json` is referenced but does not exist. PWA install never fires. Offline does not work.  
+2. ~~No service worker / manifest~~ — done (Dec 2026).
      
 3. **God Prompt needs Sept 2025 EYFS update** — Annex C, new safeguarding standards, professional-references-only rule, 2-hour absence follow-up. Do not change the EYFS ratios — those are already correct.  
      

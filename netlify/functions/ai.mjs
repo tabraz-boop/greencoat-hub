@@ -1,8 +1,12 @@
 /**
  * Netlify AI proxy — securely calls Gemini using your environment variable.
- * POST /api/ai            — chat / quiz generation
+ * POST /api/ai            — chat / quiz generation (needs a staff session token, so strangers can't use up the AI allowance)
  * GET  /api/ai?action=status — is the key valid, which models will be used (no quota used)
  */
+
+import { verifyStaffToken } from "../lib/auth.mjs";
+
+const MAX_POLICY_CHARS = 60000; // longest policy today is ~32,000 characters
 
 export default async (req, context) => {
   if (req.method === "OPTIONS") {
@@ -22,7 +26,10 @@ export default async (req, context) => {
 
   try {
     const body = await req.json();
-    const messages = body.messages || [];
+    if (!(await verifyStaffToken(body.token))) {
+      return cors(json({ error: "Please log in with your PIN to use the AI assistant. If you are logged in, refresh the page.", code: 'LOGIN_REQUIRED' }, 401));
+    }
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-16) : [];
     if (!messages.length) {
       return cors(json({ error: "Missing messages in request" }, 400));
     }
@@ -30,7 +37,7 @@ export default async (req, context) => {
     // Format chat history for Google API
     const contents = messages.map(m => ({
       role: (m.role === 'assistant' || m.role === 'bot') ? 'model' : 'user',
-      parts: [{ text: m.content }]
+      parts: [{ text: String(m.content || '').slice(0, 6000) }]
     }));
 
     // ── THE RESTORED "GOD PROMPT" ───────────────────────────────────
@@ -49,10 +56,10 @@ CRITICAL RULES YOU MUST NEVER BREAK:
       sysText += `\n\nThe user is currently looking at the policy titled: "${body.currentPolicy}".`;
     }
     if (body.policyText && body.policyText.trim().length > 50) {
-      sysText += `\n\n=== FULL EXACT POLICY TEXT ===\n${body.policyText.slice(0, body.jsonMode ? 20000 : 8000)}\n==============================`;
+      sysText += `\n\n=== FULL EXACT POLICY TEXT ===\n${body.policyText.slice(0, MAX_POLICY_CHARS)}\n==============================`;
     }
     if (body.policyCatalog && body.policyCatalog.trim().length > 10) {
-      sysText += `\n\nNo specific policy document is currently open. However, here is a catalog of all 118 Greencoat Nursery CIC policies with their descriptions. Use this to answer general questions, provide summaries, and point the user to the relevant policy. After answering, always suggest they open the full policy for complete details.\n\n=== POLICY CATALOG ===\n${body.policyCatalog}\n======================`;
+      sysText += `\n\nNo specific policy document is currently open. However, here is a catalog of all Greencoat Nursery CIC policies with their descriptions. Use this to answer general questions, provide summaries, and point the user to the relevant policy. After answering, always suggest they open the full policy for complete details.\n\n=== POLICY CATALOG ===\n${body.policyCatalog.slice(0, MAX_POLICY_CHARS)}\n======================`;
     }
     // Quiz-specific system rules
     if (body.jsonMode) {
@@ -63,7 +70,7 @@ CRITICAL RULES YOU MUST NEVER BREAK:
     // Dynamic temperature: quiz needs variety (0.45), chat needs accuracy (0.27)
     const config = {
       temperature: body.jsonMode ? 0.45 : 0.27,
-      maxOutputTokens: body.jsonMode ? 1024 : 2000
+      maxOutputTokens: body.jsonMode ? 2048 : 2000
     };
 
     if (body.jsonMode) {
@@ -134,7 +141,7 @@ CRITICAL RULES YOU MUST NEVER BREAK:
         }
         if (resp.ok) {
           const data = await resp.json();
-          let raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          let raw = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
 
           if (body.jsonMode && raw) {
             // Strip markdown wrappers if model added them despite instructions

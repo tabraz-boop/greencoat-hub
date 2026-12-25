@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import { STORES, store, readJSON, updateJSON } from "./store.mjs";
 
-const DEFAULT_ADMIN_PASSWORD = "greencoat2026"; // only used until ADMIN_PASSWORD is set or changed in the console
+export const DEFAULT_ADMIN_PASSWORD = "greencoat2026"; // only used until ADMIN_PASSWORD is set or changed in the console
 export const TOKEN_TTL_MS = 24 * 3600 * 1000;
 
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
@@ -71,15 +71,18 @@ export async function verifyStaffToken(token) {
 
 // ── Admin password ────────────────────────────────────────────────────
 // Valid if it matches ADMIN_PASSWORD (Netlify env — always works, so the owner can recover access),
-// or the password set from the admin console (stored hashed in Blobs). The built-in default only
-// works while neither exists.
+// or the password set from the admin console (stored hashed in Blobs). The original default was
+// readable in the old admin page, so it only works until another password is set in the console —
+// even if ADMIN_PASSWORD still holds it.
 export async function checkAdminPassword(password) {
   if (!password) return { ok: false };
   const envPass = process.env.ADMIN_PASSWORD || "";
   const stored = await readJSON(STORES.config, "admin_auth");
+  if (safeEqual(password, DEFAULT_ADMIN_PASSWORD)) {
+    return !stored?.hash && (!envPass || envPass === DEFAULT_ADMIN_PASSWORD) ? { ok: true, usingDefault: true } : { ok: false };
+  }
   if (envPass && safeEqual(password, envPass)) return { ok: true, usingDefault: false };
   if (stored?.hash && verifySecret(password, stored)) return { ok: true, usingDefault: false };
-  if (!envPass && !stored?.hash && safeEqual(password, DEFAULT_ADMIN_PASSWORD)) return { ok: true, usingDefault: true };
   return { ok: false };
 }
 

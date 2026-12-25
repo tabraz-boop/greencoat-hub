@@ -16,7 +16,7 @@
  * Admin actions need `Authorization: Bearer <admin password>`.
  */
 import { STORES, store, staffKeyOf, readJSON, updateJSON, json, cors } from "../lib/store.mjs";
-import { checkAdminPassword, hashSecret, bearer, getEnrolCode } from "../lib/auth.mjs";
+import { checkAdminPassword, hashSecret, bearer, getEnrolCode, DEFAULT_ADMIN_PASSWORD } from "../lib/auth.mjs";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // Netlify function request bodies are capped at 6 MB
 
@@ -58,6 +58,7 @@ export default async (req) => {
       const body = await req.json().catch(() => ({}));
       const pw = typeof body.newPassword === "string" ? body.newPassword : "";
       if (pw.length < 8) return cors(json({ error: "Password must be at least 8 characters" }, 400));
+      if (pw === DEFAULT_ADMIN_PASSWORD) return cors(json({ error: "That is the original default password — please choose a different one" }, 400));
       await store(STORES.config).setJSON("admin_auth", { ...hashSecret(pw), changedAt: new Date().toISOString() });
       return cors(json({ ok: true }));
     }
