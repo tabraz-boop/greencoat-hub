@@ -39,7 +39,7 @@
   /* Text */
   --text:  #f2f2f0;
   --text2: #a8a8a4;
-  --text3: #5a5a58;
+  --text3: #8f8f8a;
   --white: #ffffff;
 
   /* Geometry */
@@ -576,6 +576,10 @@ body {
     <button class="tab" onclick="switchTab('pins',this)">🔑 Staff PINs</button>
   </div>
 
+  <div id="defaultPwBanner" role="alert" style="display:none;align-items:center;gap:.75rem;flex-wrap:wrap;margin:.9rem 1rem 0;padding:.8rem 1rem;border-radius:12px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.5);color:#fecaca;font-size:.85rem">
+    <span style="flex:1;min-width:220px"><strong>Change your admin password.</strong> You are using the original one, which other people may have seen. Anyone with it can edit policies and staff records.</span>
+    <button class="btn btn-primary" onclick="switchTab('settings', [...document.querySelectorAll('.tab')].find(t => t.textContent.includes('Settings')));document.getElementById('newPass').focus()">Change it now</button>
+  </div>
   <div class="panels">
     <div class="panel active" id="panel-policies">
       <div class="section-hd">
@@ -638,7 +642,7 @@ body {
           <div class="form-col"><label>New admin password</label><input type="password" class="form-input" id="newPass" placeholder="Leave blank to keep current"></div>
           <div class="form-col"><label>Confirm password</label><input type="password" class="form-input" id="confPass" placeholder="Repeat new password"></div>
           <button class="btn btn-primary" onclick="changePassword()">Change password</button>
-          <p style="font-size:.7rem; color:var(--text2); margin-top:.75rem">⚠️ Make sure to update the Netlify Environment Variables if you change this.</p>
+          <p style="font-size:.7rem; color:var(--text2); margin-top:.75rem">Takes effect straight away on every device. If you ever forget it, set ADMIN_PASSWORD in Netlify to a new password and redeploy the site to get back in.</p>
         </div>
         <div class="setting-group" style="border-color:var(--t1)">
           <h3 style="color:#fca5a5; border-bottom-color:var(--t1)">⚠️ Emergency Reset</h3>
@@ -783,7 +787,7 @@ async function doLogin() {
 function showAdminApp(usingDefault) {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('adminApp').classList.add('show');
-  if (usingDefault) setTimeout(() => showToast('You are using the default admin password — change it in Settings', 'error'), 600);
+  document.getElementById('defaultPwBanner').style.display = usingDefault ? 'flex' : 'none';
   init().catch(e => console.error('Init error:', e));
 }
 function doLogout() {
@@ -798,7 +802,7 @@ if (ADMIN_PASS) api('login', { method: 'POST' }).then(r => showAdminApp(r.usingD
 // Compliance data comes only from the server — the admin's own browser storage holds no staff data.
 let _overview = null;
 async function fetchOverview(force) {
-  if (!_overview || force) _overview = api('overview').then(d => { (d.staff || []).forEach(annotateAcks); return d; }).catch(e => { _overview = null; throw e; });
+  if (!_overview || force) _overview = api('overview').then(d => { d.staff = (d.staff || []).sort((a, b) => a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' })); d.staff.forEach(annotateAcks); return d; }).catch(e => { _overview = null; throw e; });
   return _overview;
 }
 // An acknowledgement counts only if it was made after the policy's latest "staff must re-read" update.
@@ -939,68 +943,83 @@ const DEFAULT_POLICIES = [
   {id:'preg_guide',tier:1,title:'Pregnancy & Family Leave — Staff Guide',cat:'Staffing',sites:['all'],file:'Greencoat_Pregnancy_Family_Leave_Staff_Guide_Mar2026.docx',desc:'Step-by-step guide for staff covering maternity, paternity, adoption, shared parental leave, neonatal care and key deadlines.',adopted:'March 2026'}
 ];
 
-let STAFF = [...DEFAULT_STAFF];
+const sortNames = list => [...list].map(String).sort((a, b) => a.localeCompare(b, 'en-GB', { sensitivity: 'base' }));
+let STAFF = sortNames(DEFAULT_STAFF);
 let POLICIES = structuredClone(DEFAULT_POLICIES);
 let CONFIG = { orgName: 'Greencoat Nursery CIC', adoptedDate: 'March 2026', reviewDate: 'March 2027' };
 
-async function saveGlobalConfig() {
+// Every change to the live portal goes through commit(). It sends the new lists to the server and only then
+// makes them the current ones here, so a failed save is never shown as done or published by a later save.
+// CONFIG_STAMP is the version this page loaded: the server refuses a save based on an older version, so a
+// page left open on another device can't put back an old staff or policy list.
+let CONFIG_STAMP = null, _saving = false;
+async function commit(change, message = 'Live portal updated ✓') {
+  if (_saving) { showToast('Still saving the last change — one moment', 'info'); return false; }
+  _saving = true;
+  const next = { policies: change.policies || POLICIES, staff: change.staff || STAFF, config: change.config || CONFIG };
   try {
     const res = await fetch('/api/admin-data?action=config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ADMIN_PASS },
-      body: JSON.stringify({ policies: POLICIES, staff: STAFF, config: CONFIG })
+      body: JSON.stringify({ ...next, basedOn: CONFIG_STAMP })
     });
-    if (res.status === 401) throw new Error('Unauthorised — please sign in again');
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || ('Server error ' + res.status));
-    // Also save locally as backup
-    localStorage.setItem('gc_admin_staff', JSON.stringify(STAFF));
-    localStorage.setItem('gc_admin_policies', JSON.stringify(POLICIES));
-    localStorage.setItem('gc_admin_config', JSON.stringify(CONFIG));
-    showToast('Live portal updated ✓', 'success');
+    const out = await res.json().catch(() => ({}));
+    if (res.status === 409) {
+      await loadGlobalConfig(); renderAll();
+      showToast('Not saved: the portal was changed on another device. The latest version is now loaded — please make your change again.', 'error');
+      return false;
+    }
+    if (res.status === 401) throw new Error('please sign in again');
+    if (!res.ok) throw new Error(out.error || ('Server error ' + res.status));
+    POLICIES = next.policies; STAFF = next.staff; CONFIG = next.config; CONFIG_STAMP = out.updatedAt;
+    keepLocalCopy();
+    showToast(message, 'success');
     return true;
   } catch(e) {
-    // Fallback to localStorage only
+    showToast('NOT saved to the live portal: ' + e.message, 'error');
+    return false;
+  } finally { _saving = false; }
+}
+function keepLocalCopy() {
+  try {
     localStorage.setItem('gc_admin_staff', JSON.stringify(STAFF));
     localStorage.setItem('gc_admin_policies', JSON.stringify(POLICIES));
     localStorage.setItem('gc_admin_config', JSON.stringify(CONFIG));
-    showToast('NOT saved to the live portal: ' + e.message, 'error');
-    return false;
-  }
+  } catch(e) { /* storage full — only a convenience copy */ }
 }
-
+function renderAll() { renderPolicyTable(); renderStaffList(); loadSettingsUI(); buildCatFilter(); }
 
 async function loadGlobalConfig() {
   try {
     const res = await fetch('/api/admin-data?action=config');
     const json = await res.json();
-    if (json.ok && json.data) {
+    if (!res.ok || !json.ok) throw new Error('Server error ' + res.status);
+    CONFIG_STAMP = json.data?.updatedAt || null;
+    if (json.data) {
       if (Array.isArray(json.data.policies) && json.data.policies.length > 0) POLICIES = json.data.policies;
-      if (Array.isArray(json.data.staff)    && json.data.staff.length > 0)    STAFF    = json.data.staff;
-      if (json.data.config) Object.assign(CONFIG, json.data.config);
+      if (Array.isArray(json.data.staff)    && json.data.staff.length > 0)    STAFF    = sortNames(json.data.staff);
+      if (json.data.config) CONFIG = { ...CONFIG, ...json.data.config };
+      keepLocalCopy();
     }
   } catch(e) {
-    // Offline fallback — read from localStorage
+    // Show the last copy saved on this device. Saving from it is refused by the server (no CONFIG_STAMP).
+    CONFIG_STAMP = null;
     try {
       const savedStaff = JSON.parse(localStorage.getItem('gc_admin_staff') || 'null');
-      if (Array.isArray(savedStaff) && savedStaff.length > 0) STAFF = savedStaff;
+      if (Array.isArray(savedStaff) && savedStaff.length > 0) STAFF = sortNames(savedStaff);
       const savedPolicies = JSON.parse(localStorage.getItem('gc_admin_policies') || 'null');
       if (Array.isArray(savedPolicies) && savedPolicies.length > 0) POLICIES = savedPolicies;
       const savedConfig = JSON.parse(localStorage.getItem('gc_admin_config') || 'null');
-      if (savedConfig && typeof savedConfig === 'object') Object.assign(CONFIG, savedConfig);
+      if (savedConfig && typeof savedConfig === 'object') CONFIG = { ...CONFIG, ...savedConfig };
     } catch(e2) {}
+    showToast("Couldn't load the live portal. You may be looking at an older copy — refresh before making changes.", 'error');
   }
 }
 
 
 async function restoreDefaults() {
-  if (!confirm("Are you entirely sure? This will wipe any custom edits and restore the original 118 Greencoat policies and default staff list.")) return;
-  POLICIES = structuredClone(DEFAULT_POLICIES);
-  STAFF = [...DEFAULT_STAFF];
-  await saveGlobalConfig();
-  renderPolicyTable();
-  renderStaffList();
-  buildCatFilter();
-  showToast("Defaults restored successfully.", "success");
+  if (!confirm(`Are you entirely sure? This puts back the original ${DEFAULT_POLICIES.length} policies and the original staff list. Policy versions you uploaded and staff you added will be removed from the portal (acknowledgement records are kept).`)) return;
+  if (await commit({ policies: structuredClone(DEFAULT_POLICIES), staff: sortNames(DEFAULT_STAFF) }, 'Defaults restored ✓')) renderAll();
 }
 
 async function init() {
@@ -1201,16 +1220,14 @@ async function savePolicy() {
     }
     const next = existing ? POLICIES.map(p => p.id === id ? data : p) : [...POLICIES, data];
     prog.textContent = 'Saving…';
-    const before = POLICIES;
-    POLICIES = next;
-    if (!(await saveGlobalConfig())) { POLICIES = before; throw new Error('the live portal could not be updated — try again'); }
+    if (!(await commit({ policies: next }))) return; // commit() has said why; the form stays open to try again
     closeModal(); renderPolicyTable(); buildCatFilter();
   } catch (e) {
     showToast('Not saved: ' + e.message, 'error');
   } finally { btn.disabled = false; prog.textContent = ''; }
 }
 
-function deletePolicy(id) { const p = POLICIES.find(x => x.id === id); if (!confirm(`Delete "${p?.title || id}" from the policy library? Staff will no longer see it. (Acknowledgement records are kept.)`)) return; POLICIES = POLICIES.filter(p=>p.id!==id); renderPolicyTable(); saveGlobalConfig(); }
+function deletePolicy(id) { const p = POLICIES.find(x => x.id === id); if (!confirm(`Delete "${p?.title || id}" from the policy library? Staff will no longer see it. (Acknowledgement records are kept.)`)) return; commit({ policies: POLICIES.filter(p => p.id !== id) }).then(saved => { if (saved) { renderPolicyTable(); buildCatFilter(); } }); }
 
 // ── Bulk upload: match each file to a policy by name ──────────────────
 const STOP = new Set(['greencoat','nursery','cic','policy','policies','the','and','of','for','a','to','docx','jan','feb','mar','apr','may','jun','jul','aug','sep','sept','oct','nov','dec','january','february','march','april','june','july','august','september','october','november','december']);
@@ -1279,14 +1296,11 @@ async function applyBulkUpload() {
   let saved = !doneIdx.length;
   if (doneIdx.length) {
     prog.textContent = 'Saving…';
-    const before = POLICIES;
-    POLICIES = next;
-    saved = await saveGlobalConfig();
-    if (!saved) POLICIES = before;
+    saved = await commit({ policies: next });
   }
   btn.disabled = false; prog.textContent = '';
   renderPolicyTable(); buildCatFilter();
-  if (!saved) { showToast('Documents uploaded but the live portal was NOT updated — press Upload & update again', 'error'); return; }
+  if (!saved) { prog.textContent = 'Not published yet — press Upload & update again.'; return; }
   // Uploaded and published: take those rows out so a retry can't upload them twice
   for (const i of doneIdx) { document.getElementById('bulkRow' + i)?.remove(); bulkFiles[i] = null; }
   if (failed.length) showToast(`${doneIdx.length} updated, ${failed.length} failed — ${failed[0]}`, 'error');
@@ -1300,24 +1314,24 @@ function renderStaffList() {
 }
 
 function addStaff() {
-  const v = document.getElementById('newStaffName').value.trim();
+  const v = document.getElementById('newStaffName').value.trim().replace(/\s+/g, ' ');
   if (!v) return;
   if (!Array.isArray(STAFF)) STAFF = [];
-  if (STAFF.includes(v)) {
-    showToast('Staff member already exists', 'error');
-    return;
-  }
-  STAFF.push(v);
+  const same = STAFF.find(n => n.toLowerCase() === v.toLowerCase());
+  if (same) { showToast(`${same} is already on the list`, 'error'); return; }
+  saveStaff(sortNames([...STAFF, v]), () => { document.getElementById('newStaffName').value = ''; });
+}
+async function saveStaff(next, done) {
+  if (!(await commit({ staff: next }))) return;
   renderStaffList();
-  document.getElementById('newStaffName').value = '';
-  saveGlobalConfig();
+  if (done) done();
 }
 
-function removeStaff(n) { if(!confirm(`Remove ${n} from active staff?`)) return; STAFF = STAFF.filter(s=>s!==n); renderStaffList(); saveGlobalConfig(); }
+function removeStaff(n) { if(!confirm(`Remove ${n} from active staff?`)) return; saveStaff(STAFF.filter(s=>s!==n)); }
 
 function loadSettingsUI() { document.getElementById('setOrgName').value = CONFIG.orgName || ''; document.getElementById('setReviewDate').value = CONFIG.reviewDate || ''; document.getElementById('setAdoptedDate').value = CONFIG.adoptedDate || ''; }
-function saveSettings() { CONFIG.orgName = document.getElementById('setOrgName').value; CONFIG.adoptedDate = document.getElementById('setAdoptedDate').value; CONFIG.reviewDate = document.getElementById('setReviewDate').value; saveGlobalConfig(); }
-async function changePassword() { const np = document.getElementById('newPass').value; const cp = document.getElementById('confPass').value; if (!np) { showToast('Enter a new password', 'error'); return; } if (np.length < 8) { showToast('Password must be at least 8 characters', 'error'); return; } if (np !== cp) { showToast('Passwords do not match', 'error'); return; } try { await api('change_password', { method: 'POST', body: { newPassword: np } }); ADMIN_PASS = np; sessionStorage.setItem('gc_admin_session', np); document.getElementById('newPass').value = ''; document.getElementById('confPass').value = ''; showToast('Password changed ✓', 'success'); } catch (e) { showToast('Password NOT changed: ' + e.message, 'error'); } }
+function saveSettings() { commit({ config: { ...CONFIG, orgName: document.getElementById('setOrgName').value, adoptedDate: document.getElementById('setAdoptedDate').value, reviewDate: document.getElementById('setReviewDate').value } }); }
+async function changePassword() { const np = document.getElementById('newPass').value; const cp = document.getElementById('confPass').value; if (!np) { showToast('Enter a new password', 'error'); return; } if (np.length < 8) { showToast('Password must be at least 8 characters', 'error'); return; } if (np !== cp) { showToast('Passwords do not match', 'error'); return; } try { await api('change_password', { method: 'POST', body: { newPassword: np } }); ADMIN_PASS = np; sessionStorage.setItem('gc_admin_session', np); document.getElementById('newPass').value = ''; document.getElementById('confPass').value = ''; document.getElementById('defaultPwBanner').style.display = 'none'; showToast('Password changed ✓', 'success'); } catch (e) { showToast('Password NOT changed: ' + e.message, 'error'); } }
 
 // ── COMPLIANCE ─────────────────────────────────────────────────────────────
 async function loadCompliance() {
@@ -1421,7 +1435,7 @@ async function exportCSV() {
 let toastTimer;
 function showToast(msg, type='info') {
   const t = document.getElementById('toast'); t.textContent = msg; t.className = `toast show ${type}`;
-  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.className='toast',3000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.className='toast', msg.length > 60 ? 7000 : 3000);
 }
 
 document.addEventListener('keydown', e => { if (e.key==='Enter' && document.getElementById('loginScreen').style.display!=='none') doLogin(); });
@@ -1615,7 +1629,7 @@ async function renderPinTable() {
   const byName = Object.fromEntries(pins.map(p => [p.staffName, p]));
   const enrol = _pinsInfo?.enrolCode ? `<div class="card" style="margin-bottom:1rem;font-size:.85rem">
       <div style="font-weight:700;margin-bottom:.25rem">Enrolment code: <span style="font-family:monospace;font-size:1.15rem;letter-spacing:.2em;color:var(--teal)">${esc(_pinsInfo.enrolCode)}</span></div>
-      <div style="color:var(--text2)">Staff need this code once, when they create their first PIN. Tell staff in person or put it up in the staff room. Don't send it by email or message. Changing it doesn't affect PINs already set.</div>
+      <div style="color:var(--text2)">Staff type this 4-digit code once, when they create their first PIN. Tell staff in person or put it up in the staff room. Don't send it by email or message. Changing it doesn't affect PINs already set.</div>
       <button class="btn btn-ghost" style="margin-top:.6rem" onclick="regenerateEnrolCode()">↻ New code</button></div>` : '';
   let html = '<table style="width:100%;border-collapse:collapse;font-size:.88rem">';
   html += '<thead><tr style="border-bottom:2px solid var(--border2)">' +
@@ -1673,7 +1687,10 @@ async function loadAiStatus() {
   if (!el) return;
   try {
     const s = await fetch('/api/ai?action=status').then(r => r.json());
-    el.innerHTML = s.ok ? `AI assistant: <span style="color:#86efac">working</span> — models: ${esc((s.models || []).join(' → '))}`
+    // Same names as Google's own Rate Limit page, e.g. "Gemini 3.5 Flash Lite"
+    const nice = m => esc(String(m || '—').split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '));
+    const [chat = [], quiz = []] = [s.models, s.quizModels];
+    el.innerHTML = s.ok ? `AI assistant: <span style="color:#86efac">working</span> — questions: ${nice(chat[0])} · quizzes: ${nice(quiz[0])} · last backup: ${nice(chat[chat.length - 1])}`
       : `AI assistant: <span style="color:#f87171">${esc(s.message || 'not working')}</span>`;
   } catch (e) { el.textContent = 'AI assistant status: could not check'; }
 }

@@ -9,9 +9,11 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Policy Hub">
 <link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" crossorigin="anonymous"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════
    GREENCOAT POLICY HUB — PREMIUM DESIGN SYSTEM v3
@@ -41,10 +43,10 @@
   /* Text */
   --text:  #0f0f0e;
   --text2: #4a4a47;
-  --text3: #9a9a96;
+  --text3: #686864; /* 4.5:1 or better on every light surface */
 
   /* Tier colours */
-  --t1: #dc2626; --t1-bg: rgba(220,38,38,.08);  --t1-border: rgba(220,38,38,.18);
+  --t1: #b91c1c; --t1-bg: rgba(220,38,38,.08);  --t1-border: rgba(220,38,38,.18);
   --t2: #c17c0a; --t2-bg: rgba(240,180,41,.1);  --t2-border: rgba(240,180,41,.25);
   --t3: #1a7a4a; --t3-bg: rgba(26,122,74,.08);  --t3-border: rgba(26,122,74,.18);
 
@@ -87,7 +89,7 @@
   --border2: rgba(255,255,255,.12);
   --text:    #f2f2f0;
   --text2:   #a8a8a4;
-  --text3:   #5a5a58;
+  --text3:   #8f8f8a;
   --gc-green-light: rgba(30,102,65,.15);
   --gc-green-glow:  rgba(30,102,65,.2);
   --gc-yellow-pale: rgba(240,180,41,.08);
@@ -1124,6 +1126,11 @@ body {
   }
   .topbar-logout:hover { background:rgba(255,255,255,.14); }
 
+#searchCount { display: none; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .35rem .25rem .5rem; font-size: .85rem; color: var(--text2); font-weight: 600; }
+.queue-mode #searchCount { display: none !important; }
+.filter-clear { background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--r-full); padding: .3rem .8rem; font: inherit; color: var(--text); cursor: pointer; }
+.priority-banner .pb-text { flex: 1; min-width: 0; }
+.sug-chip { display: inline-flex; align-items: center; }
 /* ── POLICY UPDATE BADGES ── */
 .update-badge { background: var(--gc-yellow-pale, #fef3c7); color: #92400e; font-size: .6rem; font-weight: 800; padding: .1rem .4rem; border-radius: 4px; text-transform: uppercase; letter-spacing: .04em; }
 .update-badge.due { background: #fee2e2; color: var(--t1); }
@@ -1297,7 +1304,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     <aside class="sidebar" id="sidebar">
       <div class="staff-box">
         <div class="staff-label">Staff member</div>
-        <select class="staff-select" id="staffSelect" onchange="requestStaffPinOrSwitch(this.value)">
+        <select class="staff-select" id="staffSelect" aria-label="Staff member" onchange="requestStaffPinOrSwitch(this.value)">
   <option value="">Select staff member...</option>
 </select>
       </div>
@@ -1311,7 +1318,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         </div>
         <div class="progress-info">
           <div class="progress-name" id="progressName">—</div>
-          <div class="progress-sub" id="progressSub">0 of 111 acknowledged</div>
+          <div class="progress-sub" id="progressSub"></div>
         </div>
       </div>
       <nav class="nav-section" id="navSection">
@@ -1346,7 +1353,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         </div>
         <div class="queue-progress-bar"><div class="queue-progress-fill" id="queueProgressFill"></div></div>
         <div id="priorityBanner"></div>
-        <div id="searchCount" style="display:none;padding:.35rem 1.25rem .1rem;font-size:.75rem;color:var(--text3);font-weight:600"></div>
+        <div id="searchCount" role="status"></div>
         <div id="recentStrip" class="recent-strip" style="display:none"></div>
         <div class="ofsted-panel" id="ofstedPanel">
           <div class="ofsted-head">
@@ -1375,7 +1382,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     <div class="ai-panel closed" id="aiPanel">
       <div class="ai-head">
         <span class="ai-head-icon">🤖</span>
-        <div class="ai-head-info"><h3>Policy AI Assistant</h3><p>Gemini 3.1 Flash Lite · EYFS Rules</p></div>
+        <div class="ai-head-info"><h3>Policy AI Assistant</h3><p>Answers from your Greencoat policies</p></div>
         <button class="ai-close-btn" onclick="toggleAI()">✕</button>
       </div>
       <div class="ai-messages" id="aiMessages">
@@ -1391,7 +1398,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         <textarea class="ai-textarea" id="aiInput" placeholder="Ask about any policy…" rows="1" oninput="autoResize(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAI();}"></textarea>
         <button class="ai-send-btn" onclick="sendAI().catch(e=>{showToast('AI error — please try again','err');console.error(e)})">➤</button>
       </div>
-      <div class="ai-disclaimer">AI responses are for guidance only. Always verify with your DSL.</div>
+      <div class="ai-disclaimer">AI responses are for guidance only. Always verify with your DSL. Don't enter children's or parents' names.</div>
     </div>
   </div>
 </div>
@@ -1495,7 +1502,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 // ─── LIVE DATA PLACEHOLDERS ───────────────────────────────────────────────
 let CONFIG = { orgName: 'Greencoat Nursery CIC', adoptedDate: 'March 2026', reviewDate: 'March 2027' };
 const DEFAULT_STAFF = ['Ambreen Afzal','Anila Naz','Hadiya Tariq','Joanna Payne','Kiran Riaz','Kubir Hussain','Lawaiza Firdous','Momina Khatun','Muniba Zaman','Sadiyah Begum','Saira Nisa','Sidra Begum','Sunella Anjam','Taslim Yaqub','Taz Khan','Zahraa Rashid'];
-let STAFF = [...DEFAULT_STAFF];
+// Start from the last staff list this device received, so people added in the admin console are there
+// straight away (and offline). fetchLiveConfig() then refreshes it.
+const sortNames = list => [...list].map(String).sort((a, b) => a.localeCompare(b, 'en-GB', { sensitivity: 'base' }));
+const rememberedList = key => { try { const l = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(l) && l.length ? l : null; } catch(e) { return null; } };
+let STAFF = sortNames(rememberedList('gc_staff_list') || DEFAULT_STAFF);
 // ── FALLBACK QUIZ DATA ────────────────────────────────────────────────────
 // Used when AI quiz generation fails. Tier 1 = tailored questions per policy.
 // Tier 2/3 = category-based questions. Each entry: { q, options, answer (0-indexed) }
@@ -1997,7 +2008,16 @@ const DEFAULT_POLICIES = [
   {id:'yw',tier:3,title:'Young Worker Policy',cat:'Staffing',sites:['all'],file:'Greencoat_Young_Worker_Policy_Mar2026.docx',desc:'Legal requirements and additional safeguards for staff under 18 or apprentices, including working hours, supervision.',adopted:'March 2026'},
   {id:'out_plan',tier:3,title:'Visits and Outings Planning Template',cat:'Child Safety',sites:['all'],file:'Greencoat_Visits_Outings_Planning_Mar2026.docx',desc:'Planning template for nursery outings including risk assessment, staffing ratios, parental consent, emergency contacts.',adopted:'March 2026'}
 ];
-let POLICIES = [...DEFAULT_POLICIES];
+let POLICIES = rememberedList('gc_policy_list') || [...DEFAULT_POLICIES];
+// Reading time in minutes for the documents that ship with the site (words / 200). Uploaded versions are
+// measured when they are opened and remembered on the device.
+const READ_MINUTES = {"sg":25,"wb":9,"llc":7,"scc":4,"os":7,"ppb":11,"rec":11,"acc":11,"med":9,"alg":6,"arr":4,"lc":4,"mc":3,"el":4,"sc":5,"cwb":5,"ie":11,"sg_summ":6,"ict":10,"nappy":6,"ric":5,"sleep":4,"infect":4,"sick":6,"send":13,"dp":5,"mob":7,"sn":4,"nutri":12,"packed":7,"out":5,"set":3,"kp":10,"trans":6,"pap":5,"comp":5,"cctv_sh":13,"cctv_bw":12,"supv_sh":3,"supv_sm":3,"lac":6,"sf":5,"school":5,"visit":7,"bite":4,"baby_sh":8,"baby_ot":8,"childreg":5,"attend":5,"abs_children":7,"fire_sh":6,"fire_bw":5,"fire_ba":5,"hs":11,"abs":14,"aiu":4,"asr":5,"adm_sh":3,"adm_bw":3,"adm_ba":3,"alc":5,"brib":3,"berev":3,"cctv_log":1,"crp":3,"crit":8,"cyber":4,"disc_beh":9,"discip":12,"elo":4,"env":3,"equip":2,"food_play":2,"gdpr":7,"griev":7,"gun":2,"harass":3,"hwp":6,"imm":2,"immd":1,"inc_form":1,"lone":3,"llcf":1,"exw":5,"mh":7,"med_form":2,"men":6,"miss_out":3,"more":3,"mult":2,"nos":2,"nop":3,"ora":3,"perm":5,"pers":3,"phys":4,"preg":28,"qual":3,"ref":1,"rtw":1,"saf":4,"scr":1,"spc":2,"sdt":4,"swb":7,"soc":4,"stud":3,"sv":2,"dum":2,"vola":3,"volp":3,"dse":2,"yw":3,"out_plan":2,"preg_guide":8};
+function readMinutes(p) {
+  if (!p.file) return null;
+  if (!p.file.startsWith('/api/') && READ_MINUTES[p.id]) return READ_MINUTES[p.id];
+  return parseInt(localStorage.getItem('gc_mins_' + p.file) || '') || null;
+}
+const escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ─── THEME & SETTINGS ─────────────────────────────────────────────────────
 function applyTheme(t) {
@@ -2072,6 +2092,7 @@ function applyReackRules() {
 let _lastConfigCheck = 0;
 async function refreshLiveConfig() {
   _lastConfigCheck = Date.now();
+  _docCache.clear(); // a tablet can stay open for days: fetch documents afresh too
   await fetchLiveConfig();
   buildCatNav(); updateCounts(); updateProgressUI(); renderPriorityBanner(); render();
 }
@@ -2111,10 +2132,13 @@ let queueMode = false;
 let quizCache = {};
 let preloadedQuiz = null;   // questions ready for the currently-open policy
 let preloadedQuizOffline = false; // true when questions came from the offline fallback bank
-let preloadedQuizForId = null; // policy ID these questions belong to — guards against race condition
+let preloadedQuizFor = null; // quizKey() these questions belong to — guards against race conditions and old versions
+let docOpenFor = null;       // quizKey() of the document actually shown in the reader
+let _ackJob = null;          // the Acknowledge tap being processed: { key }
+// Identifies one version of one policy, so a quiz made from an older document is never used for a new one
+const quizKey = p => `${p.id}|${p.file}|${parseInt(p.version) || 1}`;
 let aiController       = null; // AbortController for AI requests (module-scoped for cancel)
 let _loadDocController = null; // AbortController for the active loadDoc fetch
-let isPreloadingQuiz = false;
 let docSearchMatches = [], docSearchIndex = 0;
 
 if (!staffToken) {
@@ -2132,11 +2156,14 @@ async function fetchLiveConfig() {
       if (Array.isArray(json.data.policies) && json.data.policies.length > 0) {
         // The admin console manages the list (adds, removals, new versions); the server refuses empty lists.
         POLICIES = json.data.policies;
+        try { localStorage.setItem('gc_policy_list', JSON.stringify(POLICIES)); } catch(e) {} // used when offline
         applyReackRules();
       }
       if (Array.isArray(json.data.staff) && json.data.staff.length > 0) {
-        STAFF = json.data.staff;
+        STAFF = sortNames(json.data.staff);
+        try { localStorage.setItem('gc_staff_list', JSON.stringify(STAFF)); } catch(e) {}
         buildStaffSelector();
+        buildPinNames(); // the sign-in screen is usually already open by the time this arrives
         // If currently logged-in staff no longer in updated list, force re-login
         if (currentStaff && !STAFF.includes(currentStaff)) {
           logoutStaff();
@@ -2251,13 +2278,6 @@ async function init() {
 
   applyReaderFont();
   updateFooterFontCtrlVisibility();
-  // Restore site filter if saved
-  if (filterSite) {
-    const siteElMap = {sparkhill:'nav-sh', bearwood:'nav-bw', billesley:'nav-ba'};
-    const siteEl = document.getElementById(siteElMap[filterSite]);
-    if (siteEl) { setSite(filterSite, siteEl); }
-  }
-
   document.addEventListener('keydown', e => {
     // PIN keyboard support
     const pinVisible = document.getElementById('pinOverlay')?.classList.contains('show');
@@ -2269,7 +2289,7 @@ async function init() {
     }
     if ((e.metaKey||e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('searchInput').focus(); }
     if (e.key === 'Escape') { closeReader(); closeQuiz(); closeSettings(); closeShortcuts(); }
-    if ((e.metaKey||e.ctrlKey) && e.key === 'a' && readerOpen) { e.preventDefault(); ackCurrent(); }
+    if ((e.metaKey||e.ctrlKey) && e.key === 'a' && readerOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); ackCurrent(); }
     if ((e.metaKey||e.ctrlKey) && e.key === '+') { e.preventDefault(); adjustReaderFont(1); }
     if ((e.metaKey||e.ctrlKey) && e.key === '-') { e.preventDefault(); adjustReaderFont(-1); }
     if (e.key === 'ArrowRight' && readerOpen && guidedMode) { e.preventDefault(); nextGuidedPolicy(); }
@@ -2312,24 +2332,14 @@ function loadAcks() {
   }
 }
 
-function loadAcksFromStorage() {
-    if (!currentStaff) return false;
-    const key = `gc_acks_${currentStaff.replace(/\s+/g,'_')}`;
-    const stored = localStorage.getItem(key);
-    if (stored) {
-        acknowledged = new Set(JSON.parse(stored));
-        updateProgressUI();
-        renderPriorityBanner();
-        if (queueMode) renderQueueList();
-        return true;
-    }
-    return false;
-}
-
-function checkCelebration() {
+function checkCelebration(justRead) {
     if (!currentStaff) return;
-    const totalAcked = acknowledged.size;
-    const milestones = [1, 5, 10, 25, 50, 75, 100, 114];
+    const t1 = POLICIES.filter(p => p.tier === 1);
+    const t1Done = justRead?.tier === 1 && t1.every(p => acknowledged.has(p.id));
+    if (t1Done) showCelebration('Tier 1 complete!', `All ${t1.length} essential policies acknowledged`);
+    const totalAcked = POLICIES.filter(p => acknowledged.has(p.id)).length;
+    const all = POLICIES.length;
+    const milestones = [1, 5, 10, 25, 50, 75, 100].filter(m => m < all).concat(all);
     const milestoneKey = `gc_milestone_${currentStaff.replace(/\s+/g,'_')}`;
     const lastMilestone = parseInt(localStorage.getItem(milestoneKey) || '0');
     
@@ -2348,8 +2358,8 @@ function checkCelebration() {
             <div style="background: var(--gc-green); color: white; border-radius: 16px; padding: 1rem 1.5rem; display: flex; align-items: center; gap: 1rem;">
                 <span style="font-size: 2rem;">🎉</span>
                 <div>
-                    <strong>${reachedMilestone === 114 ? '🏆 COMPLETIONIST! 🏆' : 'Milestone Achieved!'}</strong>
-                    <div style="font-size: 0.8rem;">${totalAcked} policy${totalAcked !== 1 ? 's' : ''} acknowledged!</div>
+                    <strong>${reachedMilestone === all ? '🏆 Every policy read! 🏆' : 'Milestone Achieved!'}</strong>
+                    <div style="font-size: 0.8rem;">${totalAcked} ${totalAcked === 1 ? 'policy' : 'policies'} acknowledged!</div>
                 </div>
             </div>
         `;
@@ -2362,7 +2372,7 @@ function checkCelebration() {
         setTimeout(() => banner.remove(), 4000);
         
         trackActivity('milestone', `milestone_${reachedMilestone}`, { count: totalAcked });
-        if (typeof launchConfetti === 'function') launchConfetti();
+        if (!t1Done) launchConfetti();
     }
 }
 
@@ -2382,7 +2392,21 @@ function requestStaffPinOrSwitch(name) {
   }, 50);
 }
 
+// Called when someone locks the app or a different person logs in — especially so that a quiz one person
+// has passed can't be acknowledged by the next.
+function clearForNextPerson() {
+  if (aiController) aiController.abort('replaced');
+  _quizJob = null; _ackJob = null; preloadedQuiz = null; preloadedQuizFor = null;
+  quizPolicy = null; quizAnswers = []; quizScore = 0;
+  document.getElementById('quizOverlay').classList.remove('open');
+  guidedMode = false;
+  if (readerOpen) closeReader();
+  if (aiOpen) toggleAI();
+  recentlyViewed = [];
+}
+
 function onStaffChange(name) {
+  if (currentStaff && name !== currentStaff) clearForNextPerson();
   currentStaff = name; localStorage.setItem('gc_lastStaff', name);
   // Exit queue mode if staff changes
   if (queueMode) exitQueueMode();
@@ -2470,9 +2494,7 @@ function updateProgressUI() {
 function buildCatNav() {
   const cats = [...new Set(POLICIES.map(p => p.cat || 'General'))].sort();
   document.getElementById('catNav').innerHTML = cats.map(cat => {
-    const safeCat = (cat || '').replace(/'/g, "\\'");
-    const safeId = btoa(encodeURIComponent(cat || 'General')).replace(/[^a-zA-Z0-9]/g, '');
-    return `<div class="nav-item" onclick="setCat('${safeCat}',this)" id="cat-${safeId}"><span class="nav-icon">${catIcon(cat)}</span>${cat}<span class="nav-count">${POLICIES.filter(p=>(p.cat||'General')===cat).length}</span></div>`;
+    return `<div class="nav-item" onclick="setCat(this.dataset.cat)" data-cat="${escH(cat)}"><span class="nav-icon">${catIcon(cat)}</span>${escH(cat)}<span class="nav-count">${POLICIES.filter(p=>(p.cat||'General')===cat).length}</span></div>`;
   }).join('');
 }
 function catIcon(cat) {
@@ -2485,15 +2507,18 @@ function updateCounts() {
   document.getElementById('nc-t2').textContent  = POLICIES.filter(p=>p.tier===2).length;
   document.getElementById('nc-t3').textContent  = POLICIES.filter(p=>p.tier===3).length;
 }
-function setTier(t, el) { filterTier = t; filterCat = null; document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active')); el.classList.add('active'); render(); }
-function setSite(s, el) { filterSite = s; localStorage.setItem('gc_lastSite', s || ''); document.querySelectorAll('.nav-item[onclick^="setSite"]').forEach(n=>n.classList.remove('active')); el.classList.add('active'); render(); updateSiteIndicator(s); }
-function updateSiteIndicator(site) {
-  const names = {sparkhill:'📍 Sparkhill', bearwood:'📍 Bearwood', billesley:'📍 Billesley Ark'};
-  let ind = document.getElementById('siteIndicator');
-  if (!ind) { ind = document.createElement('span'); ind.id = 'siteIndicator'; ind.style.cssText = 'background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:.2rem .55rem;font-size:.7rem;color:#fff;font-weight:700'; const tb = document.querySelector('.topbar-divider'); tb.parentNode.insertBefore(ind, tb.nextSibling); }
-  if (site && names[site]) { ind.textContent = names[site]; ind.style.display = 'inline'; } else { ind.style.display = 'none'; }
+function setTier(t) { filterTier = t; filterCat = null; render(); }
+function setSite(s) { filterSite = s; localStorage.setItem('gc_lastSite', s || ''); render(); }
+function setCat(c) { filterCat = filterCat === c ? null : c; filterTier = null; render(); }
+function clearFilters() { filterCat = null; filterTier = null; setSite(null); clearSearch(); }
+const SITE_NAMES = { sparkhill: 'Sparkhill', bearwood: 'Bearwood', billesley: 'Billesley Ark' };
+function syncFilterButtons() {
+  const site = { sparkhill: 'sh', bearwood: 'bw', billesley: 'ba' }[filterSite] || 'all';
+  const tier = filterTier ? 't' + filterTier : 'all';
+  const on = new Set([site === 'all' ? 'nav-all-s' : 'nav-' + site, 'msp-' + site, 'mtp-' + tier]);
+  if (!filterCat) on.add('nav-' + tier);
+  document.querySelectorAll('#navSection .nav-item, .mob-site-pill, .mob-tier-pill').forEach(n => n.classList.toggle('active', on.has(n.id) || (!!filterCat && n.dataset.cat === filterCat)));
 }
-function setCat(c, el) { filterCat = filterCat === c ? null : c; filterTier = null; document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active')); if (filterCat) el.classList.add('active'); render(); }
 function clearSearch() { document.getElementById('searchInput').value = ''; searchQ = ''; document.getElementById('searchClear').classList.remove('show'); render(); }
 
 function filtered() {
@@ -2522,8 +2547,11 @@ function render() {
   const list = filtered();
   // Search result count
   const countEl = document.getElementById('searchCount');
-  if (countEl) { countEl.textContent = searchQ ? `${list.length} result${list.length!==1?'s':''} for "${searchQ}"` : ''; countEl.style.display = searchQ ? 'block' : 'none'; }
-  if (!list.length) { wrap.innerHTML = `<div class="empty-state"><div class="es-icon">🔍</div><h3>No policies found</h3><p>Try adjusting your filters or search term.</p><button class="ca-btn" style="margin-top:.75rem" onclick="filterCat=null;filterTier=null;clearSearch()">✕ Clear all filters</button></div>`; return; }
+  syncFilterButtons();
+  // Say what the list is narrowed to — on phones the side menu that set it is closed
+  const by = [searchQ && `“${searchQ}”`, filterCat, filterTier && `Tier ${filterTier}`, filterSite && SITE_NAMES[filterSite]].filter(Boolean);
+  if (countEl) { countEl.innerHTML = by.length ? `${list.length} ${list.length === 1 ? 'policy' : 'policies'} · ${escH(by.join(' · '))} <button class="filter-clear" onclick="clearFilters()">✕ Show all</button>` : ''; countEl.style.display = by.length ? 'flex' : 'none'; }
+  if (!list.length) { wrap.innerHTML = `<div class="empty-state"><div class="es-icon">🔍</div><h3>No policies found</h3><p>Try adjusting your filters or search term.</p><button class="ca-btn" style="margin-top:.75rem" onclick="clearFilters()">✕ Clear all filters</button></div>`; return; }
   const tiers = [...new Set(list.map(p => p.tier))].sort();
   wrap.innerHTML = tiers.map(tier => {
     const tierPolicies = list.filter(p => p.tier === tier);
@@ -2543,16 +2571,17 @@ function renderCard(p) {
   const acked = acknowledged.has(p.id);
   const pSites = Array.isArray(p.sites) ? p.sites : ['all'];
   const siteHtml = pSites.includes('all') ? '<span class="card-site site-sparkhill">All sites</span>' : pSites.map(s => `<span class="card-site ${s==='sparkhill'?'site-sparkhill':s==='bearwood'?'site-bearwood':'site-billesley'}">${s.charAt(0).toUpperCase()+s.slice(1)}</span>`).join('');
-  const titleHtml = searchQ ? (p.title||'').replace(new RegExp(`(${searchQ.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'), '<mark style="background:var(--gc-yellow);color:#1a1a1a;border-radius:2px">$1</mark>') : (p.title||'');
+  const titleHtml = searchQ ? escH(p.title).replace(new RegExp(`(${escH(searchQ).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'), '<mark style="background:var(--gc-yellow);color:#1a1a1a;border-radius:2px">$1</mark>') : escH(p.title);
   const urgentBadge = reackDue.has(p.id)
     ? '<span class="update-badge due">Updated — re-read</span>'
     : (p.tier === 1 && !acked ? '<span style="background:#fee2e2;color:var(--t1);font-size:.58rem;font-weight:800;padding:.1rem .38rem;border-radius:4px;text-transform:uppercase;letter-spacing:.05em">Required</span>' : '')
       + (p.updatedAt && Date.now() - Date.parse(p.updatedAt) < 30 * 864e5 ? '<span class="update-badge">Updated</span>' : '');
-  const estTime = p.desc ? Math.max(3, Math.ceil((p.desc.split(' ').length * 12) / 200)) + ' min' : '';
+  const mins = readMinutes(p);
+  const estTime = mins ? mins + ' min read' : '';
   return `<div class="policy-card ${acked?'acked':''}" onclick="openReader('${p.id}')">
     <div class="card-top"><div class="card-ack-icon">${acked ? '✓' : ''}</div><div class="card-title">${titleHtml}</div></div>
-    <div class="card-tags"><span class="card-cat">${p.cat||'General'}</span>${siteHtml}${urgentBadge}${estTime ? `<span style="margin-left:auto;font-size:.6rem;color:var(--text3)">~${estTime}</span>` : ''}</div>
-    ${p.desc ? `<div class="card-desc">${p.desc}</div>` : ''}
+    <div class="card-tags"><span class="card-cat">${escH(p.cat||'General')}</span>${siteHtml}${urgentBadge}${estTime ? `<span style="margin-left:auto;font-size:.6rem;color:var(--text3)">${estTime}</span>` : ''}</div>
+    ${p.desc ? `<div class="card-desc">${escH(p.desc)}</div>` : ''}
     <div class="card-actions"><button class="ca-btn primary" onclick="event.stopPropagation();openReader('${p.id}')">📖 Read</button><button class="ca-btn" onclick="event.stopPropagation();dlPolicy('${p.id}')">⬇ Download</button><button class="ca-btn" onclick="event.stopPropagation();askAIAbout('${p.id}')">🤖 Ask AI</button><button class="ca-btn yellow" onclick="event.stopPropagation();quickSummary('${p.id}',this)">⚡ Summary</button></div>
   </div>`;
 }
@@ -2567,7 +2596,7 @@ function renderPriorityBanner() {
     banner.innerHTML = `<div class="priority-banner done"><span class="pb-icon">✅</span><div class="pb-text"><h3>All Tier 1 Policies Complete</h3><p>Excellent work — you've read all ${t1.length} essential policies.</p></div><div class="pb-pct">${pct}%</div></div>`;
   } else {
     const next = t1.filter(p => !acknowledged.has(p.id))[0];
-    if(next) banner.innerHTML = `<div class="priority-banner tier1"><span class="pb-icon">📌</span><div class="pb-text"><h3>${t1.length-done} Essential ${t1.length-done===1?'Policy':'Policies'} Outstanding</h3><p>Next: <strong onclick="openReader('${next.id}')" style="cursor:pointer;text-decoration:underline">${next.title}</strong></p></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;flex-shrink:0"><div class="pb-pct">${pct}%</div><button class="ca-btn primary" onclick="startGuidedMode()" style="font-size:.7rem;padding:.3rem .75rem;white-space:nowrap">▶ Start Reading</button></div></div>`;
+    if(next) banner.innerHTML = `<div class="priority-banner tier1"><span class="pb-icon">📌</span><div class="pb-text"><h3>${t1.length-done} Essential ${t1.length-done===1?'Policy':'Policies'} Outstanding</h3><p>Next: <strong onclick="openReader('${next.id}')" style="cursor:pointer;text-decoration:underline">${escH(next.title)}</strong></p></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;flex-shrink:0"><div class="pb-pct">${pct}%</div><button class="ca-btn primary" onclick="startGuidedMode()" style="font-size:.7rem;padding:.3rem .75rem;white-space:nowrap">▶ Start Reading</button></div></div>`;
   }
 }
 
@@ -2575,7 +2604,7 @@ function renderRecent() {
   const strip = document.getElementById('recentStrip');
   if (!recentlyViewed.length) { strip.style.display = 'none'; return; }
   strip.style.display = 'flex';
-  strip.innerHTML = `<span class="recent-label">Recent:</span>` + recentlyViewed.slice(0,5).map(id => `<span class="recent-chip" onclick="openReader('${id}')">${(POLICIES.find(x=>x.id===id)?.title||'').slice(0,28)}…</span>`).join('');
+  strip.innerHTML = `<span class="recent-label">Recent:</span>` + recentlyViewed.slice(0,5).map(id => `<span class="recent-chip" onclick="openReader('${id}')">${escH((POLICIES.find(x=>x.id===id)?.title||'').slice(0,28))}…</span>`).join('');
 }
 function addToRecent(id) { recentlyViewed = [id, ...recentlyViewed.filter(x => x !== id)].slice(0, 6); renderRecent(); }
 
@@ -2584,24 +2613,23 @@ function openReader(id) {
   const p = POLICIES.find(x => x.id === id); if (!p) return;
   currentPolicy = p; readerOpen = true; addToRecent(id);
   document.getElementById('readerTitle').textContent = p.title;
-  preloadedQuiz = null;
-  preloadedQuizForId = null;
-  isPreloadingQuiz = false;
+  if (preloadedQuizFor !== quizKey(p)) { preloadedQuiz = null; preloadedQuizFor = null; } // re-opening the same version keeps its quiz
   document.getElementById('readerOverlay').classList.add('open');
   const tierCls = ['t1b','t2b','t3b'][p.tier-1];
-  document.getElementById('readerMeta').innerHTML = `<span class="reader-tag ${tierCls}">Tier ${p.tier}</span><span class="reader-tag" style="background:var(--bg3);color:var(--text2)">${p.cat}</span>${p.adopted ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Adopted: ${p.adopted}</span>` : ''}${p.version > 1 ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Version ${p.version}</span>` : ''}`
+  document.getElementById('readerMeta').innerHTML = `<span class="reader-tag ${tierCls}">Tier ${p.tier}</span><span class="reader-tag" style="background:var(--bg3);color:var(--text2)">${escH(p.cat)}</span>${p.adopted ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Adopted: ${escH(p.adopted)}</span>` : ''}${p.version > 1 ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Version ${p.version}</span>` : ''}`
     + ((p.changeNote || reackDue.has(p.id)) ? `<details class="reader-update-note"${reackDue.has(p.id) && window.innerHeight > 600 ? ' open' : ''}><summary>🆕 <strong>Updated${p.updatedAt ? ' ' + new Date(p.updatedAt).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : ''}</strong>${reackDue.has(p.id) ? ' — please read it again and re-acknowledge' : ''}${p.changeNote ? ' · what changed' : ''}</summary>${p.changeNote ? `<div class="run-body">${String(p.changeNote).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>` : ''}</details>` : '');
   updateReaderAckBtn(); closeDocSearch(); loadDoc(p);
 }
 
 function updateReaderAckBtn() {
   if (!currentPolicy) return;
-  const ackBtn = document.getElementById('ackBtn');
-  if (!currentStaff) { ackBtn.disabled = true; ackBtn.textContent = '☐ Acknowledge'; return; }
-  ackBtn.disabled = false;
-  const acked = acknowledged.has(currentPolicy.id);
   const btn = document.getElementById('ackBtn');
-  btn.textContent = acked ? '✓ Acknowledged' : '☐ Acknowledge'; btn.className = 'ack-btn' + (acked ? ' acked' : '');
+  const preparing = _ackJob?.key === quizKey(currentPolicy);
+  const acked = !!currentStaff && acknowledged.has(currentPolicy.id);
+  btn.disabled = !currentStaff || preparing;
+  btn.textContent = preparing ? '⏳ Preparing quiz…' : acked ? '✓ Acknowledged' : '☐ Acknowledge';
+  btn.className = 'ack-btn' + (acked ? ' acked' : '');
+  if (!currentStaff) return;
   const dt = localStorage.getItem(`gc_ack_date_${currentPolicy.id}_${currentStaff?.replace(/\s+/g,'_')}`);
   document.getElementById('ackDate').textContent = acked && dt ? `Acknowledged ${dt}` : '';
   // Show "Next Policy" button in guided mode or after acking
@@ -2619,7 +2647,7 @@ function updateReaderAckBtn() {
   if (infoEl) infoEl.textContent = acked ? 'Policy acknowledged ✓ — your progress has been saved.' : (queueMode ? '📋 Read this policy then tap Acknowledge.' : 'Read and understood this policy? Click to acknowledge.');
 }
 
-function closeReader() { document.getElementById('readerOverlay').classList.remove('open'); readerOpen = false; currentPolicy = null; closeDocSearch(); if (guidedMode) { guidedMode = false; showToast('Guided mode paused — tap ▶ Start Reading to continue', 'info'); } if (queueMode) { renderQueueList(); } }
+function closeReader() { document.getElementById('readerOverlay').classList.remove('open'); readerOpen = false; currentPolicy = null; docOpenFor = null; _ackJob = null; closeDocSearch(); if (guidedMode) { guidedMode = false; showToast('Guided mode paused — tap ▶ Start Reading to continue', 'info'); } if (queueMode) { renderQueueList(); } }
 function startGuidedMode() {
   const queue = POLICIES.filter(p => p.tier === 1 && !acknowledged.has(p.id));
   if (!queue.length) { showToast('All Tier 1 policies already read! 🎉', 'ok'); return; }
@@ -2640,6 +2668,23 @@ function nextGuidedPolicy() {
   openReader(remaining[0].id);
 }
 
+const _docCache = new Map(); // file → ArrayBuffer (last few documents)
+async function fetchDoc(p, signal) {
+  if (_docCache.has(p.file)) return _docCache.get(p.file);
+  const res = await fetch(p.file, { signal }); if (!res.ok) throw new Error('File not found');
+  const buf = await res.arrayBuffer();
+  _docCache.set(p.file, buf); if (_docCache.size > 6) _docCache.delete(_docCache.keys().next().value);
+  return buf;
+}
+// The document reader library loads without holding up the page — wait for it if someone is quick.
+async function docReader() {
+  if (!window.mammoth && document.readyState !== 'complete') await new Promise(r => window.addEventListener('load', r, { once: true }));
+  if (!window.mammoth) throw new Error('Document reader did not load');
+  return window.mammoth;
+}
+async function policyText(p) {
+  try { return (await (await docReader()).extractRawText({ arrayBuffer: await fetchDoc(p) })).value; } catch(e) { return ''; }
+}
 async function loadDoc(p) {
   // Cancel any previous in-flight fetch so rapid switching never shows stale content
   if (_loadDocController) _loadDocController.abort();
@@ -2647,11 +2692,13 @@ async function loadDoc(p) {
   const signal = _loadDocController.signal;
   const body = document.getElementById('readerBody');
   body.innerHTML = '<div class="doc-loading"><div class="spinner"></div><p>Loading policy…</p></div>';
+  body.scrollTop = 0; updateReadProgress(); docOpenFor = null;
   document.getElementById('readingTime').textContent = '';
   try {
-    const res = await fetch(p.file, { signal }); if (!res.ok) throw new Error('File not found');
-    const result = await mammoth.convertToHtml({ arrayBuffer: await res.arrayBuffer() });
+    const result = await (await docReader()).convertToHtml({ arrayBuffer: await fetchDoc(p, signal) });
+    if (signal.aborted) return;
     body.innerHTML = `<div class="doc-content" id="docContent">${result.value}</div>`;
+    body.scrollTop = 0; docOpenFor = quizKey(p);
     // Wrap tables for mobile horizontal scroll
     body.querySelectorAll('#docContent table').forEach(t => {
       if (!t.parentElement.classList.contains('table-wrap')) {
@@ -2659,15 +2706,16 @@ async function loadDoc(p) {
         t.parentNode.insertBefore(w, t); w.appendChild(t);
       }
     });
-    const words = body.textContent.split(/\s+/).length;
-    document.getElementById('readingTime').textContent = `~${Math.ceil(words/200)} min read`;
+    const mins = Math.ceil(body.textContent.split(/\s+/).length / 200);
+    document.getElementById('readingTime').textContent = `~${mins} min read`;
+    try { if (p.file.startsWith('/api/')) localStorage.setItem('gc_mins_' + p.file, mins); } catch(e) {}
     // Pre-generate quiz in background while staff reads
-    preloadedQuiz = null;
-    preloadQuiz(p, false);
+    if (!acknowledged.has(p.id)) preloadQuiz(p);
   } catch(e) {
     // Ignore AbortError — user navigated away before fetch completed
-    if (e?.name === 'AbortError') return;
-    body.innerHTML = `<div class="no-file"><h3>📄 Policy document</h3><p>${p.title}</p><p style="margin-top:.75rem;font-size:.78rem;color:var(--text3)">The document file wasn't found in the portal folder. You can still download it below.</p><button class="ca-btn primary" style="margin-top:1rem" onclick="dlFile('${p.file}')">⬇ Download ${p.file}</button></div>`;
+    if (e?.name === 'AbortError' || signal.aborted) return;
+    const offline = !navigator.onLine;
+    body.innerHTML = `<div class="no-file"><h3>${offline ? '📡 You\'re offline' : '📄 This policy didn\'t open'}</h3><p>${escH(p.title)}</p><p style="margin-top:.75rem">${offline ? 'This policy hasn\'t been opened on this device before, so it isn\'t saved here. Reconnect and try again.' : 'Check your connection and try again. If it keeps happening, tell your manager.'}</p><button class="ca-btn primary" style="margin-top:1rem" onclick="loadDoc(currentPolicy)">↻ Try again</button></div>`;
   }
 }
 
@@ -2749,8 +2797,7 @@ function updateAISuggestions() {
   const unread = POLICIES.filter(p => p.tier === 1 && !acknowledged.has(p.id)).slice(0, 2);
   let chips = [];
   if (currentStaff && unread.length > 0) {
-    chips.push(`📋 Summarise "${unread[0].title.slice(0,35)}…"`);
-    if (unread[1]) chips.push(`❓ Key points from ${unread[1].title.slice(0,30)}…`);
+    unread.forEach((p, i) => chips.push([`${i ? '❓ Key points:' : '📋 Summarise:'} ${p.title.length > 38 ? p.title.slice(0, 36) + '…' : p.title}`, p.id]));
     chips.push('🏫 What will Ofsted ask me?');
   } else if (currentPolicy) {
     chips.push(`❓ What are the key points?`);
@@ -2761,11 +2808,11 @@ function updateAISuggestions() {
     chips.push('🛡 Safeguarding disclosure steps');
     chips.push('📋 What must I read first?');
   }
-  el.innerHTML = chips.map(c => `<div class="sug-chip" onclick="askSuggestion(this.textContent)">${c}</div>`).join('');
+  el.innerHTML = chips.map(c => Array.isArray(c) ? `<div class="sug-chip" onclick="askAIAbout('${c[1]}')">${escH(c[0])}</div>` : `<div class="sug-chip" onclick="askSuggestion(this.textContent)">${c}</div>`).join('');
 }
 function askSuggestion(text) { if (!aiOpen) toggleAI(); document.getElementById('aiInput').value = text; sendAI(); }
-function askAIAbout(id) { const p = POLICIES.find(x => x.id === id); if (p) { if (!aiOpen) toggleAI(); document.getElementById('aiInput').value = `Give me the key points from the "${p.title}" policy.`; window._contextPolicy = p.title; sendAI(); } }
-function askAIAboutCurrent() { if (currentPolicy) { if (!aiOpen) toggleAI(); document.getElementById('aiInput').value = `Explain the key points of the "${currentPolicy.title}".`; window._contextPolicy = currentPolicy.title; sendAI(); } }
+function askAIAbout(id) { const p = POLICIES.find(x => x.id === id); if (p) { if (!aiOpen) toggleAI(); document.getElementById('aiInput').value = `Give me the key points from the "${p.title}".`; sendAI(p); } }
+function askAIAboutCurrent() { if (currentPolicy) { if (!aiOpen) toggleAI(); document.getElementById('aiInput').value = `Explain the key points of the "${currentPolicy.title}".`; sendAI(currentPolicy); } }
 
 async function loadChatHistory(name) {
   chatHistory = [];
@@ -2789,68 +2836,60 @@ async function loadChatHistory(name) {
   }
   const msgs = document.getElementById('aiMessages');
   if (msgs) {
-    msgs.innerHTML = `<div class="ai-msg bot"><div class="ai-bubble">👋 Hi${name ? ', ' + name.split(' ')[0] : ''}! I know all your policies, the latest UK EYFS statutory framework, and Ofsted criteria. Ask me anything!</div></div>`;
+    msgs.innerHTML = `<div class="ai-msg bot"><div class="ai-bubble">👋 Hi${name ? ', ' + name.split(' ')[0] : ''}! I can help you find and understand Greencoat policies. Open a policy, or tap Ask AI on one, for the most accurate answers.</div></div>`;
   }
 }
 
-async function sendAI() {
+// All AI calls carry the staff session, so the AI allowance can only be used by people who are signed in.
+async function aiRequest(body, signal) {
+  const token = getPinSession()?.token;
+  let timer;
+  if (!signal) { const c = new AbortController(); signal = c.signal; timer = setTimeout(() => c.abort(), 28000); }
+  try {
+    const res = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify({ ...body, token }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && token) markSessionNeedsLogin();
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+// `about`: the policy the question is about. Its full text is sent, whether or not it is open in the reader.
+async function sendAI(about) {
   const input = document.getElementById('aiInput'); const text = input.value.trim(); if (!text) return;
-  // Guard: abort any in-flight request before starting a new one
-  if (aiController) { aiController.abort(); aiController = null; }
+  if (aiController) aiController.abort('replaced'); // a newer question replaces one still in flight
+  const ctrl = aiController = new AbortController();
+  const policy = about?.id ? about : (readerOpen && currentPolicy) || null;
+  const question = { role: 'user', content: text };
   addAIMessage('user', text);
-  chatHistory.push({ role: 'user', content: text });
+  chatHistory.push(question);
   input.value = ''; input.style.height = '';
   document.getElementById('aiTyping').classList.add('show'); document.getElementById('aiSuggestions').style.display = 'none';
-
-  let pText = null;
-  let catalog = null;
-  const docEl = document.getElementById('docContent');
-
-  if (readerOpen && docEl && currentPolicy) {
-    pText = docEl.innerText;
-  } else {
-    catalog = POLICIES.map(p => `- **${p.title}**: ${p.desc}`).join('\n');
-  }
-
-  aiController = new AbortController();
-  const aiTimeout = setTimeout(() => { if (aiController) aiController.abort(); }, 30000);
+  const aiTimeout = setTimeout(() => ctrl.abort('timeout'), 30000);
+  const failed = msg => { const i = chatHistory.indexOf(question); if (i >= 0) chatHistory.splice(i, 1); addAIMessage('bot', msg); }; // don't resend an unanswered question as context
   try {
-    const res = await fetch('/api/ai', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      signal: aiController.signal,
-      body: JSON.stringify({
-        messages: chatHistory.slice(-16),
-        staffName: currentStaff || 'Unknown',
-        currentPolicy: (readerOpen && currentPolicy) ? currentPolicy.title : (window._contextPolicy || null),
-        policyText: pText,
-        policyCatalog: catalog
-      })
-    });
-    window._contextPolicy = null;
-    const data = await res.json();
-    document.getElementById('aiTyping').classList.remove('show');
-    if (!data.reply) {
-      chatHistory.pop(); // don't send an unanswered question as context next time
-      addAIMessage('bot', data.error || 'Sorry, I could not get a response. Please try again.');
-      return;
-    }
-    const reply = data.reply;
-    chatHistory.push({ role: 'assistant', content: reply });
-    addAIMessage('bot', reply);
-    const replySnippet = reply.slice(0, 500);
-    if (currentStaff) logActivityToServer('aichat', text.slice(0, 200), replySnippet, currentPolicy?.id||null, currentPolicy?.title||'General');
+    const pText = policy ? await policyText(policy) : '';
+    const data = await aiRequest({
+      messages: chatHistory.slice(-16),
+      currentPolicy: policy?.title || null,
+      policyText: pText || null,
+      policyCatalog: pText ? null : POLICIES.map(p => `- **${p.title}**: ${p.desc}`).join('\n')
+    }, ctrl.signal);
+    if (!data.reply) { failed(data.error || 'Sorry, I could not get a response. Please try again.'); return; }
+    chatHistory.push({ role: 'assistant', content: data.reply });
+    addAIMessage('bot', data.reply);
+    const replySnippet = data.reply.slice(0, 500);
+    logActivityToServer('aichat', text.slice(0, 200), replySnippet, policy?.id || null, policy?.title || 'General');
     trackActivity('aichat', text.slice(0, 200), replySnippet);
   } catch(e) {
-    document.getElementById('aiTyping').classList.remove('show');
-    const msg = e?.name === 'AbortError'
-      ? 'Request timed out. Please check your connection and try again.'
-      : 'Connection error. Please check your internet and try again.';
-    addAIMessage('bot', msg);
+    if (ctrl.signal.reason === 'replaced') { const i = chatHistory.indexOf(question); if (i >= 0) chatHistory.splice(i, 1); return; }
+    failed(ctrl.signal.aborted ? 'That took too long. Please try again.' : 'Connection error. Please check your internet and try again.');
   } finally {
     clearTimeout(aiTimeout);
-    aiController = null;
+    if (aiController === ctrl) { aiController = null; document.getElementById('aiTyping').classList.remove('show'); }
   }
 }
+// AI text → safe HTML with simple formatting
+function formatAI(text) { return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/^#{1,3}\s+(.+)$/gm, '<strong>$1</strong>').replace(/^[-•]\s+(.+)$/gm, '• $1').replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>'); }
 function addAIMessage(role, text) {
   const msgs = document.getElementById('aiMessages'); const div = document.createElement('div'); div.className = `ai-msg ${role}`;
   if (role === 'user') {
@@ -2860,7 +2899,7 @@ function addAIMessage(role, text) {
     div.appendChild(bubble);
   } else {
     // Bot/assistant messages: render markdown-style formatting
-    div.innerHTML = `<div class="ai-bubble">${text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/^#{1,3}\s+(.+)$/gm, '<strong>$1</strong>').replace(/^[-•]\s+(.+)$/gm, '• $1').replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>')}</div>`;
+    div.innerHTML = `<div class="ai-bubble">${formatAI(text)}</div>`;
   }
   msgs.appendChild(div); msgs.scrollTop = msgs.scrollHeight;
 }
@@ -2873,15 +2912,11 @@ async function quickSummary(id, btn) {
 
   btn.textContent = '⏳'; btn.disabled = true;
   try {
-    let policyText = ''; try { const resDoc = await fetch(p.file); if (resDoc.ok) { const buf = await resDoc.arrayBuffer(); const raw = await mammoth.extractRawText({ arrayBuffer: buf }); policyText = raw.value; } } catch(e) {}
-    const res = await fetch('/api/ai', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: `Give a 3-bullet summary of the "${p.title}" for a nursery staff member. Each bullet max 12 words. Start each with a relevant emoji.` }], staffName: currentStaff || 'Unknown', currentPolicy: p.title, policyText: policyText })
-    });
-    const data = await res.json();
+    const data = await aiRequest({ messages: [{ role: 'user', content: `Give a 3-bullet summary of the "${p.title}" for a nursery staff member. Each bullet max 12 words. Start each with a relevant emoji.` }], currentPolicy: p.title, policyText: await policyText(p) });
+    if (data.error) { showToast(data.error, 'err'); btn.textContent = '⚡ Summary'; btn.disabled = false; return; }
     const replyText = (data.reply || '').trim();
     if (!replyText) throw new Error('Empty summary response');
-    const popup = document.createElement('div'); popup.className = 'summary-popup'; popup.innerHTML = replyText.replace(/\n/g, '<br>'); card.appendChild(popup);
+    const popup = document.createElement('div'); popup.className = 'summary-popup'; popup.innerHTML = formatAI(replyText); card.appendChild(popup);
     if (currentStaff) trackActivity('summary', p.id, { summary: data.reply, date: new Date().toISOString() });
   } catch { showToast('Summary unavailable', 'err'); }
   btn.textContent = '⚡ Summary'; btn.disabled = false;
@@ -2891,122 +2926,89 @@ async function quickSummary(id, btn) {
 let quizPolicy = null, quizQuestions = [], quizAnswers = [], quizScore = 0;
 // ── QUIZ: Background preload + pass/fail gate ─────────────────────────
 
-async function preloadQuiz(policy, isRetry) {
-  if (isPreloadingQuiz && !isRetry) return;
-  isPreloadingQuiz = true;
-  preloadedQuiz = null;
-  try {
-    // Always fetch the actual policy file for quiz generation — never rely on rendered HTML
-    let policyText = '';
-    try {
-      const resDoc = await fetch(policy.file);
-      if (resDoc.ok) {
-        const buf = await resDoc.arrayBuffer();
-        const raw = await mammoth.extractRawText({ arrayBuffer: buf });
-        policyText = raw.value;
-      }
-    } catch(e) {}
-    // If document failed to load, use the policy description as minimum context
-    if (policyText.trim().length < 100 && policy.desc) {
-      policyText = `Policy: ${policy.title}\nCategory: ${policy.cat}\nDescription: ${policy.desc}`;
-    }
-    const seed = isRetry ? ` RETRY seed:${Date.now()}` : '';
-    const prompt = `Generate exactly 3 multiple-choice questions EXCLUSIVELY about the "${policy.title}". Policy ID: ${policy.id}.${seed} IMPORTANT: Every question must be directly and only answerable from the policy text provided. Do NOT ask generic safeguarding, ratio or EYFS questions — questions must be specific to this policy's subject matter, procedures and staff responsibilities.`;
-    const res = await fetch('/api/ai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        messages: [{ role: 'user', content: prompt }],
-        staffName: currentStaff || 'Unknown',
-        jsonMode: true,
-        currentPolicy: policy.title,
-        policyText
-      })
-    });
-    if (!res.ok) throw new Error(`AI server error ${res.status}`);
-    const data = await res.json();
-    const raw = (data.reply || '').replace(/```json|```/g, '').trim();
-    let parsed;
-    try { parsed = JSON.parse(raw); } catch(e) { parsed = null; }
-    // Handle both {questions:[...]} and bare array
-    const qs = parsed?.questions || (Array.isArray(parsed) ? parsed : null);
-    if (qs && qs.length >= 3) {
-      const valid = [];
-      for (const q of qs) {
-        let correctIdx = q.correct;
-        if (typeof correctIdx === 'string') correctIdx = parseInt(correctIdx, 10);
-        if (q.question && Array.isArray(q.options) && q.options.length >= 3 &&
-            Number.isInteger(correctIdx) && correctIdx >= 0 && correctIdx < q.options.length &&
-            q.explanation) {
-          valid.push(q);
-        }
-      }
-      if (valid.length >= 3) {
-        preloadedQuiz = valid.slice(0, 3);
-        preloadedQuizOffline = false;
-        preloadedQuizForId = policy.id;
-      }
-    }
-  } catch(e) {
-    preloadedQuiz = null;
-    preloadedQuizForId = null;
-  } finally {
-    isPreloadingQuiz = false;
-  }
+// The right answer is usually written second (in the built-in quizzes and by the AI), so always tapping the
+// second option used to pass. Mix the options every time a quiz opens. Options that refer to each other
+// ("all of the above") keep their order.
+const ORDERED_OPTIONS = /\b(all|none|both|neither|either) of (the|these|them|those)\b|\b(option|answer)s? [a-d]\b|\b[a-d] (and|or) [a-d]\b/i;
+function shuffleOptions(q) {
+  if (q.options.some(o => ORDERED_OPTIONS.test(o))) return q;
+  const order = q.options.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { ...q, options: order.map(i => q.options[i]), correct: order.indexOf(q.correct) };
+}
+
+// One quiz request at a time: `_quizJob` is the request for the policy being read. A slower request for a
+// policy that was open earlier can no longer overwrite it. preloadQuiz() resolves when the quiz is ready (or failed).
+let _quizJob = null; // { key, promise }
+function preloadQuiz(policy, isRetry) {
+  const key = quizKey(policy);
+  if (_quizJob?.key === key && !isRetry) return _quizJob.promise;
+  if (!isRetry && preloadedQuiz && preloadedQuizFor === key) return Promise.resolve();
+  const job = _quizJob = { key };
+  preloadedQuiz = null; preloadedQuizFor = null;
+  job.promise = generateQuiz(policy, isRetry).catch(() => null).then(questions => {
+    if (_quizJob !== job) return;
+    _quizJob = null;
+    if (questions) { preloadedQuiz = questions; preloadedQuizOffline = false; preloadedQuizFor = key; }
+  });
+  return job.promise;
+}
+async function generateQuiz(policy, isRetry) {
+  // Always use the actual policy file; if it can't be read, the description is the minimum context
+  let text = await policyText(policy);
+  if (text.trim().length < 100 && policy.desc) text = `Policy: ${policy.title}\nCategory: ${policy.cat}\nDescription: ${policy.desc}`;
+  const seed = isRetry ? ` RETRY seed:${Date.now()}` : '';
+  const prompt = `Generate exactly 3 multiple-choice questions EXCLUSIVELY about the "${policy.title}". Policy ID: ${policy.id}.${seed} IMPORTANT: Every question must be directly and only answerable from the policy text provided. Do NOT ask generic safeguarding, ratio or EYFS questions — questions must be specific to this policy's subject matter, procedures and staff responsibilities. Give 4 options per question. Make the wrong options as long, as specific and as professional-sounding as the right one: the right answer must not be the longest option.`;
+  const data = await aiRequest({ messages: [{ role: 'user', content: prompt }], jsonMode: true, currentPolicy: policy.title, policyText: text });
+  const parsed = JSON.parse((data.reply || '').replace(/```json|```/g, '').trim());
+  const valid = (parsed?.questions || (Array.isArray(parsed) ? parsed : [])).map(q => ({ ...q, correct: parseInt(q.correct, 10) }))
+    .filter(q => q.question && Array.isArray(q.options) && q.options.length >= 3 && q.correct >= 0 && q.correct < q.options.length && q.explanation);
+  return valid.length >= 3 ? valid.slice(0, 3) : null;
+}
+function offlineQuiz(p) {
+  // Normalise both formats: AI uses {question,correct,explanation}, FALLBACK_QUIZZES uses {q,answer}
+  const qs = (getFallbackQuiz(p) || []).map(q => ({
+    question:    q.question ?? q.q,
+    options:     q.options,
+    correct:     typeof q.correct === 'number' ? q.correct : (q.answer ?? 0),
+    explanation: q.explanation || 'Refer to the policy document for full details.'
+  }));
+  return qs.length >= 2 ? qs : null; // a 2-question set needs both right (the pass mark is 66%)
 }
 
 async function ackCurrent() {
   if (!currentPolicy) return;
   if (!currentStaff) { showToast('Select your name first', 'err'); return; }
-  const p = currentPolicy;
-
+  const p = currentPolicy, who = currentStaff, key = quizKey(p);
   // Already acknowledged — just confirm
   if (acknowledged.has(p.id)) { showToast('Already acknowledged ✓', 'ok'); return; }
-  if (await policyChangedSinceOpen(p)) return;
+  if (docOpenFor !== key) { showToast("This policy hasn't opened yet, so it can't be acknowledged", 'info'); return; }
+  if (_ackJob?.key === key) return; // already preparing this one
 
-  // Not yet acknowledged — gate with quiz
-  if (preloadedQuiz && preloadedQuiz.length >= 3 && preloadedQuizForId === p.id) {
-    // Quiz ready and confirmed for this policy — open it
-    openQuizForAck(p);
-  } else if (isPreloadingQuiz) {
-    showToast('Generating your knowledge check… please wait a moment', 'info');
-  } else {
-    // Preload failed or hasn't started — try again now
-    showToast('Preparing knowledge check…', 'info');
-    await preloadQuiz(p, false);
-    if (preloadedQuiz && preloadedQuiz.length >= 3) {
-      openQuizForAck(p);
-    } else {
-      // AI unavailable — try static fallback questions before offering bypass
-      const rawFallback = getFallbackQuiz(p);
-      // Normalise both formats: AI uses {question,correct,explanation}, FALLBACK_QUIZZES uses {q,answer}
-      const fallback = (rawFallback || []).map(q => ({
-        question:    q.question ?? q.q,
-        options:     q.options,
-        correct:     typeof q.correct === 'number' ? q.correct : (q.answer ?? 0),
-        explanation: q.explanation || 'Refer to the policy document for full details.'
-      }));
-      if (fallback.length >= 3) {
-        preloadedQuiz = fallback;
-        preloadedQuizOffline = true;
-        preloadedQuizForId = p.id;
-        openQuizForAck(p);
-        showToast('Using offline knowledge check', 'info');
-      } else {
-        // No fallback available (edge case) — direct acknowledge with confirmation
-        const bypass = confirm(
-          'Knowledge check unavailable right now.\n\n' +
-          'By confirming, you have read and understood: ' + p.title
-        );
-        if (bypass) doDirectAcknowledge(p);
-      }
+  // Tapping Acknowledge once is enough: wait for the knowledge check, then open it — unless the person has
+  // closed the policy, moved to another one, or someone else has logged in meanwhile.
+  const job = _ackJob = { key };
+  const ready = () => preloadedQuiz?.length >= 2 && preloadedQuizFor === key;
+  const stillHere = () => _ackJob === job && readerOpen && !!currentPolicy && quizKey(currentPolicy) === key && currentStaff === who;
+  updateReaderAckBtn();
+  try {
+    if (await policyChangedSinceOpen(p)) return;
+    if (!ready() && _quizJob?.key === key) await _quizJob.promise;
+    if (!ready() && stillHere()) await preloadQuiz(p);
+    if (!stillHere()) return;
+    if (!ready()) {
+      const qs = offlineQuiz(p);
+      if (qs) { preloadedQuiz = qs; preloadedQuizOffline = true; preloadedQuizFor = key; showToast('Using offline knowledge check', 'info'); }
     }
-  }
+    if (ready()) openQuizForAck(p);
+    // No quiz of any kind available (edge case) — direct acknowledge with confirmation
+    else if (confirm('Knowledge check unavailable right now.\n\nBy confirming, you have read and understood: ' + p.title)) doDirectAcknowledge(p);
+  } finally { if (_ackJob === job) { _ackJob = null; updateReaderAckBtn(); } }
 }
 
 function openQuizForAck(policy) {
   quizPolicy = policy;
-  quizQuestions = preloadedQuiz;
+  quizQuestions = preloadedQuiz.map(shuffleOptions);
   quizAnswers = [];
   quizScore = 0;
   document.getElementById('quizSub').textContent = policy.title;
@@ -3018,9 +3020,9 @@ function renderQuiz() {
   document.getElementById('quizBody').innerHTML =
     quizQuestions.map((q, qi) =>
       `<div class="quiz-q" id="qq-${qi}">
-        <div class="quiz-qtext">${qi+1}. ${q.question}</div>
+        <div class="quiz-qtext">${qi+1}. ${escH(q.question)}</div>
         <div class="quiz-options">${q.options.map((opt, oi) =>
-          `<button class="quiz-opt" onclick="answerQuiz(${qi},${oi})" id="qo-${qi}-${oi}">${opt}</button>`
+          `<button class="quiz-opt" onclick="answerQuiz(${qi},${oi})" id="qo-${qi}-${oi}">${escH(opt)}</button>`
         ).join('')}</div>
         <div class="quiz-result" id="qr-${qi}" style="display:none"></div>
       </div>`
@@ -3073,9 +3075,6 @@ function showQuizResult() {
       </div>`;
   } else {
     // FAIL — wipe quiz and preload fresh questions in background
-    preloadedQuiz = null;
-    preloadedQuizForId = null;
-    isPreloadingQuiz = true; // set true immediately so ackCurrent doesn't offer bypass during reload
     preloadQuiz(quizPolicy, true);
     fin.innerHTML = `
       <div class="quiz-score-box">
@@ -3101,7 +3100,7 @@ function doDirectAcknowledge(p) {
   render();
   if (queueMode) renderQueueList();
   showToast('✓ Acknowledged', 'ok');
-  checkCelebration();
+  checkCelebration(p);
   trackActivity('read', p.id, { readAt: new Date().toISOString(), direct: true });
   logActivityToServer('read', p.id, null, p.id, p.title);
 }
@@ -3132,14 +3131,15 @@ async function doAcknowledge() {
   } else {
     showToast('✓ Acknowledged', 'ok');
   }
-  checkCelebration();
+  checkCelebration(p);
   trackActivity('read', p.id, { readAt: new Date().toISOString() });
   logActivityToServer('read', p.id, null, p.id, p.title);
 }
 
 function closeQuiz() {
   if (quizAnswers.length > 0 && quizAnswers.length < (quizQuestions.length || 3)) {
-    showToast('Quiz closed — your answers were not saved', 'info');
+    showToast('Quiz closed — you\'ll get new questions next time', 'info');
+    preloadQuiz(quizPolicy, true); // the answers were shown, so don't offer the same questions again
   }
   document.getElementById('quizOverlay').classList.remove('open');
   quizPolicy = null; quizAnswers = []; quizScore = 0;
@@ -3153,17 +3153,17 @@ function renderOfstedPanel() {
   const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100;
   const cls = pct === 100 ? 'green' : pct >= 60 ? 'amber' : 'red'; const icon = pct === 100 ? '🟢' : pct >= 60 ? '🟡' : '🔴'; const lbl = pct === 100 ? 'Ready for inspection' : pct >= 60 ? 'Progressing' : 'Action needed';
   const panel = document.getElementById('ofstedPanel'); panel.className = `ofsted-panel show ${cls}`; document.getElementById('ofstedEmoji').textContent = icon; document.getElementById('ofstedScoreNum').textContent = pct + '%'; document.getElementById('ofstedSub').textContent = currentStaff ? `${currentStaff} — ${done}/${t1.length} Tier 1 read · ${lbl}` : lbl;
-  document.getElementById('ofstedBars').innerHTML = t1.map(p => { const acked = acknowledged.has(p.id); const col = acked ? 'var(--gc-green)' : 'var(--t1)'; return `<div class="ob-row"><div class="ob-label" title="${p.title}">${p.title.length>44?p.title.slice(0,42)+'…':p.title}</div><div class="ob-track"><div class="ob-fill" style="width:${acked?100:0}%;background:${col}"></div></div><div class="ob-pct" style="color:${col}">${acked?'✓':'–'}</div></div>`; }).join('');
+  document.getElementById('ofstedBars').innerHTML = t1.map(p => { const acked = acknowledged.has(p.id); const col = acked ? 'var(--gc-green)' : 'var(--t1)'; return `<div class="ob-row"><div class="ob-label" title="${escH(p.title)}">${escH(p.title.length>44?p.title.slice(0,42)+'…':p.title)}</div><div class="ob-track"><div class="ob-fill" style="width:${acked?100:0}%;background:${col}"></div></div><div class="ob-pct" style="color:${col}">${acked?'✓':'–'}</div></div>`; }).join('');
 }
-function printOfstedReport() { const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100; const w = window.open('', '_blank'); w.document.write(`<!DOCTYPE html><html><head><title>Greencoat Ofsted Readiness</title><style>body{font-family:Georgia,serif;padding:2rem;max-width:800px;margin:0 auto}h1{color:#2B6B3A;border-bottom:3px solid #2B6B3A;padding-bottom:.5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th{background:#2B6B3A;color:#fff;padding:.5rem .75rem;text-align:left;font-size:.8rem}td{padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}.score{font-size:3rem;font-weight:bold;color:${pct===100?'#16a34a':pct>=60?'#d97706':'#dc2626'}}@media print{button{display:none}}</style></head><body><h1>Greencoat Nursery CIC — Ofsted Readiness Report</h1><p><strong>Staff:</strong> ${currentStaff||'Not selected'} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB')}</p><div class="score">${pct}%</div><p>${done} of ${t1.length} Tier 1 policies acknowledged</p><table><thead><tr><th>Policy</th><th style="text-align:center">Status</th></tr></thead><tbody>${t1.map(p => `<tr><td>${p.title}</td><td style="text-align:center;color:${acknowledged.has(p.id)?'#16a34a':'#dc2626'}">${acknowledged.has(p.id)?'✓ Read':'✗ Outstanding'}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`); w.document.close(); }
+function printOfstedReport() { const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100; const w = window.open('', '_blank'); if (!w) { showToast('Pop-up blocked — please allow pop-ups for this site and try again', 'err'); return; } w.document.write(`<!DOCTYPE html><html><head><title>Greencoat Ofsted Readiness</title><style>body{font-family:Georgia,serif;padding:2rem;max-width:800px;margin:0 auto}h1{color:#2B6B3A;border-bottom:3px solid #2B6B3A;padding-bottom:.5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th{background:#2B6B3A;color:#fff;padding:.5rem .75rem;text-align:left;font-size:.8rem}td{padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}.score{font-size:3rem;font-weight:bold;color:${pct===100?'#16a34a':pct>=60?'#d97706':'#dc2626'}}@media print{button{display:none}}</style></head><body><h1>Greencoat Nursery CIC — Ofsted Readiness Report</h1><p><strong>Staff:</strong> ${escH(currentStaff||'Not selected')} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB')}</p><div class="score">${pct}%</div><p>${done} of ${t1.length} Tier 1 policies acknowledged</p><table><thead><tr><th>Policy</th><th style="text-align:center">Status</th></tr></thead><tbody>${t1.map(p => `<tr><td>${escH(p.title)}</td><td style="text-align:center;color:${acknowledged.has(p.id)?'#16a34a':'#dc2626'}">${acknowledged.has(p.id)?'✓ Read':'✗ Outstanding'}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`); w.document.close(); }
 
 // ─── MISC ─────────────────────────────────────────────────────────────────
-function showCelebration(title, msg) { document.getElementById('celebTitle').textContent = title; document.getElementById('celebMsg').textContent = msg; document.getElementById('celebWrap').style.display = 'flex'; document.getElementById('confettiCanvas').style.display = 'block'; launchConfetti(); setTimeout(() => { document.getElementById('celebWrap').style.display = 'none'; document.getElementById('confettiCanvas').style.display = 'none'; }, 5000); }
-function launchConfetti() { const canvas = document.getElementById('confettiCanvas'); canvas.width = window.innerWidth; canvas.height = window.innerHeight; const ctx = canvas.getContext('2d'); const colors = ['#2B6B3A','#F5C518','#4CAF6A','#ffffff','#a8d5b5']; const pieces = Array.from({length:120}, () => ({ x: Math.random()*canvas.width, y: Math.random()*canvas.height - canvas.height, r: Math.random()*6+4, d: Math.random()*100+40, color: colors[Math.floor(Math.random()*colors.length)], tilt: Math.random()*10-10, ta: 0, tai: Math.random()*.07+.05 })); let angle = 0; function draw() { ctx.clearRect(0,0,canvas.width,canvas.height); angle += .01; pieces.forEach(p => { p.ta += p.tai; p.y += (Math.cos(angle+p.d)+3+p.r/2)*.85; p.x += Math.sin(angle)*1.5; p.tilt = Math.sin(p.ta)*15; ctx.beginPath(); ctx.lineWidth = p.r/2; ctx.strokeStyle = p.color; ctx.moveTo(p.x+p.tilt+p.r/4, p.y); ctx.lineTo(p.x+p.tilt, p.y+p.tilt+p.r/4); ctx.stroke(); }); if (pieces.some(p => p.y < canvas.height)) requestAnimationFrame(draw); else ctx.clearRect(0,0,canvas.width,canvas.height); } draw(); }
+function showCelebration(title, msg) { document.getElementById('celebTitle').textContent = title; document.getElementById('celebMsg').textContent = msg; document.getElementById('celebWrap').style.display = 'flex'; launchConfetti(); setTimeout(() => { document.getElementById('celebWrap').style.display = 'none'; }, 5000); }
+function launchConfetti() { const canvas = document.getElementById('confettiCanvas'); canvas.style.display = 'block'; canvas.width = window.innerWidth; canvas.height = window.innerHeight; const ctx = canvas.getContext('2d'); const colors = ['#2B6B3A','#F5C518','#4CAF6A','#ffffff','#a8d5b5']; const pieces = Array.from({length:120}, () => ({ x: Math.random()*canvas.width, y: Math.random()*canvas.height - canvas.height, r: Math.random()*6+4, d: Math.random()*100+40, color: colors[Math.floor(Math.random()*colors.length)], tilt: Math.random()*10-10, ta: 0, tai: Math.random()*.07+.05 })); let angle = 0; function draw() { ctx.clearRect(0,0,canvas.width,canvas.height); angle += .01; pieces.forEach(p => { p.ta += p.tai; p.y += (Math.cos(angle+p.d)+3+p.r/2)*.85; p.x += Math.sin(angle)*1.5; p.tilt = Math.sin(p.ta)*15; ctx.beginPath(); ctx.lineWidth = p.r/2; ctx.strokeStyle = p.color; ctx.moveTo(p.x+p.tilt+p.r/4, p.y); ctx.lineTo(p.x+p.tilt, p.y+p.tilt+p.r/4); ctx.stroke(); }); if (pieces.some(p => p.y < canvas.height)) requestAnimationFrame(draw); else { ctx.clearRect(0,0,canvas.width,canvas.height); canvas.style.display = 'none'; } } draw(); }
 function mobileNav(tab, el) { document.querySelectorAll('.mn-btn').forEach(b => b.classList.remove('active')); el.classList.add('active'); if (tab !== 'progress' && ofstedMode) toggleOfstedMode(); if (tab !== 'ai' && aiOpen) toggleAI(); if (tab === 'progress' && ofstedMode) { toggleOfstedMode(); el.classList.remove('active'); document.getElementById('mn-browse')?.classList.add('active'); return; } if (tab==='queue') { if (!queueMode) enterQueueMode(); } else if (tab==='browse') { if (queueMode) exitQueueMode(); document.getElementById('policyContent').scrollIntoView({behavior:'smooth'}); } else if (tab==='search') { if (queueMode) exitQueueMode(); document.getElementById('searchInput').focus(); } else if (tab==='ai') { if (!aiOpen) toggleAI(); } else if (tab==='progress') { if (!ofstedMode) toggleOfstedMode(); document.getElementById('ofstedPanel').scrollIntoView({behavior:'smooth'}); } else document.getElementById('policyContent').scrollIntoView({behavior:'smooth'}); }
 let toastTimer; function showToast(msg, type='') { const t = document.getElementById('toast'); t.textContent = msg; t.className = `toast show${type?' '+type:''}`; clearTimeout(toastTimer); const dur = msg.length > 60 ? 5000 : 3000; toastTimer = setTimeout(() => t.classList.remove('show'), dur); }
-function mobSetSite(site, el) { filterSite = site; const map = {null:'nav-all-s', sparkhill:'nav-sh', bearwood:'nav-bw', billesley:'nav-ba'}; document.querySelectorAll('[id^="nav-all-s"],[id="nav-sh"],[id="nav-bw"],[id="nav-ba"]').forEach(n => n.classList.remove('active')); const sideEl = document.getElementById(map[site]); if (sideEl) sideEl.classList.add('active'); document.querySelectorAll('.mob-site-pill').forEach(b => b.classList.remove('active')); el.classList.add('active'); render(); }
-function mobSetTier(tier, el) { filterTier = tier; filterCat = null; document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active')); const map = {null:'nav-all', 1:'nav-t1', 2:'nav-t2', 3:'nav-t3'}; const sideEl = document.getElementById(map[tier]); if (sideEl) sideEl.classList.add('active'); document.querySelectorAll('.mob-tier-pill').forEach(b => b.classList.remove('active')); el.classList.add('active'); render(); }
+function mobSetSite(site) { setSite(site); }
+function mobSetTier(tier) { setTier(tier); }
 let recognition = null, isListening = false;
 function toggleVoiceSearch() { if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { showToast('Voice search not supported here', 'err'); return; } if (isListening) { recognition?.stop(); return; } const SR = window.SpeechRecognition || window.webkitSpeechRecognition; recognition = new SR(); recognition.lang = 'en-GB'; recognition.onstart = () => { isListening = true; document.getElementById('micBtn').classList.add('listening'); showToast('🎙 Listening…', 'info'); }; recognition.onresult = e => { const t = e.results[0][0].transcript; document.getElementById('searchInput').value = t; searchQ = t; document.getElementById('searchClear').classList.add('show'); render(); }; recognition.onend = () => { isListening = false; document.getElementById('micBtn').classList.remove('listening'); }; recognition.onerror = () => { isListening = false; document.getElementById('micBtn').classList.remove('listening'); showToast('Voice search failed', 'err'); }; recognition.start(); }
 
@@ -3177,13 +3177,13 @@ function downloadCertificate() {
   const rows = ackedPolicies.map(p => {
     const dt = localStorage.getItem(`gc_ack_date_${p.id}_${currentStaff.replace(/\s+/g,'_')}`) || '—';
     const tierLabel = {1:'Tier 1 — Essential', 2:'Tier 2 — Common', 3:'Tier 3 — Library'}[p.tier];
-    return `<tr><td>${p.title}</td><td>${tierLabel}</td><td>${p.cat}</td><td style="color:#16a34a;font-weight:700">${dt}</td></tr>`;
+    return `<tr><td>${escH(p.title)}</td><td>${tierLabel}</td><td>${escH(p.cat)}</td><td style="color:#16a34a;font-weight:700">${dt}</td></tr>`;
   }).join('');
   const outstanding = POLICIES.filter(p => p.tier === 1 && !acknowledged.has(p.id));
-  const outRows = outstanding.map(p => `<li>${p.title}</li>`).join('');
+  const outRows = outstanding.map(p => `<li>${escH(p.title)}</li>`).join('');
   const w = window.open('', '_blank');
   if (!w) { showToast('Pop-up blocked — please allow pop-ups for this site and try again', 'err'); return; }
-  w.document.write(`<!DOCTYPE html><html><head><title>Policy Acknowledgement Record — ${currentStaff}</title>
+  w.document.write(`<!DOCTYPE html><html><head><title>Policy Acknowledgement Record — ${escH(currentStaff)}</title>
 <style>
   body { font-family: Georgia, serif; max-width: 900px; margin: 0 auto; padding: 2rem; color: #1a2e1e; }
   .header { display: flex; align-items: center; gap: 1.5rem; border-bottom: 3px solid #2B6B3A; padding-bottom: 1rem; margin-bottom: 1.5rem; }
@@ -3214,7 +3214,7 @@ function downloadCertificate() {
   </div>
 </div>
 <div class="score-box">
-  <div class="score-item"><div class="score-num">${currentStaff}</div><div class="score-label">Staff Member</div></div>
+  <div class="score-item"><div class="score-num">${escH(currentStaff)}</div><div class="score-label">Staff Member</div></div>
   <div class="score-item"><div class="score-num" style="color:${t1done===t1.length?'#16a34a':'#dc2626'}">${t1done}/${t1.length}</div><div class="score-label">Tier 1 (Ofsted-Critical)</div></div>
   <div class="score-item"><div class="score-num">${ackedPolicies.length}/${POLICIES.length}</div><div class="score-label">Total Policies</div></div>
   <div class="score-item"><div class="score-num">${Math.round(ackedPolicies.length/POLICIES.length*100)}%</div><div class="score-label">Overall Progress</div></div>
@@ -3225,7 +3225,7 @@ ${ackedPolicies.length > 0 ? `
 ${outstanding.length > 0 ? `
 <div class="outstanding"><h3>⚠️ Outstanding Tier 1 Policies (${outstanding.length})</h3><ul>${outRows}</ul></div>` : '<p style="color:#16a34a;margin-top:1.5rem;font-weight:bold">✅ All Tier 1 policies acknowledged — Ofsted ready!</p>'}
 <div class="sig-box">
-  <div><div class="sig-label">Staff signature</div><div class="sig-line"></div><div class="sig-label">${currentStaff}</div></div>
+  <div><div class="sig-label">Staff signature</div><div class="sig-line"></div><div class="sig-label">${escH(currentStaff)}</div></div>
   <div><div class="sig-label">Manager signature</div><div class="sig-line"></div><div class="sig-label">Date: ${today}</div></div>
 </div>
 <div style="margin-top:2rem;text-align:center"><button onclick="window.print()" style="padding:.65rem 1.5rem;background:#2B6B3A;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:.9rem">🖨 Print this Record</button></div>
@@ -3306,7 +3306,7 @@ function renderQueueList() {
     return `<div class="queue-card ${acked ? 'acked' : ''}" onclick="${acked ? '' : `openReader('${p.id}')`}">
       <div class="qc-num">${acked ? '✓' : displayNum}</div>
       <div class="qc-body">
-        <div class="qc-title">${p.title}</div>
+        <div class="qc-title">${escH(p.title)}</div>
         <div class="qc-cat">${p.cat}${p.sites && !p.sites.includes('all') ? ' · ' + p.sites.map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join(', ') : ''}</div>
       </div>
       ${acked 
@@ -3392,12 +3392,24 @@ function clearPinSession() {
   catch(e) { /* silent — session already invalid */ }
 }
 
-function showPinOverlay() {
-  const overlay = document.getElementById('pinOverlay');
-  // Populate name dropdown
+// Fill the sign-in name list from STAFF, keeping whoever is already selected.
+function buildPinNames() {
   const sel = document.getElementById('pinNameSelect');
+  if (!sel) return; // still parsing the page — showPinOverlay() fills it
+  const have = [...sel.options].slice(1).map(o => o.value);
+  if (have.length === STAFF.length && have.every((n, i) => n === STAFF[i])) return;
+  const chosen = sel.value;
   sel.innerHTML = '<option value="">— Select your name —</option>';
   STAFF.forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+  if (STAFF.includes(chosen)) sel.value = chosen;
+  else if (chosen) onPinNameChange('');
+}
+
+function showPinOverlay() {
+  const overlay = document.getElementById('pinOverlay');
+  buildPinNames();
+  document.getElementById('pinNameSelect').value = '';
+  document.getElementById('pinEnrolRow').style.display = 'none';
   pinBuffer = '';
   pinPhase = 'enter';
   pinAttempts = 0;
@@ -3565,7 +3577,10 @@ async function pinConfirmNew() {
   try {
     const { status, data } = await pinApi('set_pin', { staffName: name, pin: pinBuffer, enrolCode: enrolCode || undefined, token: session?.name === name ? session.token : undefined });
     if (status === 200 && data.token) { await pinSuccess(name, data.token, pinBuffer); showToast('PIN saved ✓', 'ok'); return; }
-    if (status === 403 && data.needsEnrolCode) { showEnrolRow(data.error); return; }
+    if (data.needsEnrolCode) {
+      const until = data.lockedUntil ? ` Try again after ${new Date(data.lockedUntil).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})}, or ask your manager to set a temporary PIN for you.` : '';
+      showEnrolRow(data.error + until); return;
+    }
     setPinMsg(data.error || 'Could not save PIN — please try again.');
     if (status === 401 || status === 409) { pinPhase = 'enter'; pinBuffer = ''; renderPinDots(); document.getElementById('pinConfirmRow').style.display = 'none'; document.getElementById('pinSub').textContent = `Enter your PIN for ${name.split(' ')[0]}`; }
   } catch(e) {
@@ -3630,6 +3645,7 @@ function promptReauth(message) {
 window.addEventListener('online', () => { if (currentStaff && !getPinSession()?.token) promptReauth('Back online — enter your PIN so your progress syncs'); });
 
 function logoutStaff() {
+  clearForNextPerson();
   clearPinSession();
   currentStaff = '';
   // Update dropdown
@@ -3663,6 +3679,10 @@ function initPinAuth() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPinAuth); else initPinAuth();
 
+// ── Offline support (sw.js): the app and any policy opened on this device stay available without signal ──
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+if (window.innerWidth <= 768) document.getElementById('searchInput').placeholder = 'Search';
+
 // ── Session expiry: check every 30 min ─────────────────────────
 setInterval(() => {
   if (currentStaff && !getPinSession()) {
@@ -3678,7 +3698,7 @@ setInterval(() => {
   <div class="pin-box">
     <h2 id="pinTitle">Welcome to the Policy Hub</h2>
     <p class="pin-sub" id="pinSub">Select your name and enter your PIN</p>
-    <select class="pin-name-select" id="pinNameSelect" onchange="onPinNameChange(this.value)">
+    <select class="pin-name-select" id="pinNameSelect" aria-label="Your name" onchange="onPinNameChange(this.value)">
       <option value="">— Select your name —</option>
     </select>
     <div class="pin-dots" id="pinDots">
@@ -3702,11 +3722,11 @@ setInterval(() => {
     </div>
     <div class="pin-msg" id="pinMsg"></div>
     <div class="pin-enrol" id="pinEnrolRow" style="display:none">
-      <label for="pinEnrolCode">Enrolment code from your manager</label>
-      <input id="pinEnrolCode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="e.g. K7M2QX">
+      <label for="pinEnrolCode">4-digit enrolment code from your manager</label>
+      <input id="pinEnrolCode" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="e.g. 4829">
     </div>
     <div id="pinSetupNote" class="pin-setup-note" style="display:none">
-      First time? Create a 4-digit PIN you'll remember — it keeps your progress private. You'll also need the enrolment code from your manager (just once).
+      First time? Create a 4-digit PIN you'll remember — it keeps your progress private. You'll also need the 4-digit enrolment code from your manager (just once).
     </div>
     <div class="pin-confirm-row" id="pinConfirmRow" style="display:none">
       <button class="pin-btn-confirm" onclick="pinConfirmNew()">Set PIN</button>

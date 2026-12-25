@@ -2,7 +2,7 @@
  * Netlify admin-data proxy — portal config + compliance records in Netlify Blobs.
  * GET  /api/admin-data?action=config         — load saved portal config (public, used by staff portal)
  * POST /api/admin-data?action=login          — check admin password → { ok, usingDefault }
- * POST /api/admin-data?action=config         — save portal config (admin)
+ * POST /api/admin-data?action=config         — save portal config (admin); `basedOn` = updatedAt of the version loaded, 409 if it has changed since
  * POST /api/admin-data?action=change_password— store a new admin password, hashed (admin)
  * GET  /api/admin-data?action=overview       — every staff member's acks + per-policy records (admin)
  * GET  /api/admin-data?action=staff-detail&staff=<staffKey> — one staff member's full record (admin)
@@ -16,7 +16,7 @@
  * Admin actions need `Authorization: Bearer <admin password>`.
  */
 import { STORES, store, staffKeyOf, readJSON, updateJSON, json, cors } from "../lib/store.mjs";
-import { checkAdminPassword, hashSecret, bearer, getEnrolCode } from "../lib/auth.mjs";
+import { checkAdminPassword, hashSecret, bearer, getEnrolCode, DEFAULT_ADMIN_PASSWORD } from "../lib/auth.mjs";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // Netlify function request bodies are capped at 6 MB
 
@@ -29,7 +29,8 @@ export default async (req) => {
   try {
     // PUBLIC: load portal config (policies, staff list, settings)
     if (req.method === "GET" && action === "config") {
-      const data = await readJSON(STORES.config, "portal_data");
+      // Not readJSON(): a failed read must be an error, not "nothing saved yet"
+      const data = await store(STORES.config).get("portal_data", { type: "json" });
       return cors(json({ ok: true, data }));
     }
 
@@ -48,16 +49,23 @@ export default async (req) => {
       const policies = body.policies.filter((p) => p && typeof p.id === "string" && typeof p.title === "string");
       const staff = [...new Set(body.staff.filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim()))];
       if (!policies.length) return cors(json({ error: "Refusing to save an empty policy list" }, 400));
-      await store(STORES.config).setJSON("portal_data", {
-        policies, staff, config: body.config && typeof body.config === "object" ? body.config : {}, updatedAt: new Date().toISOString(),
+      // `basedOn` is the updatedAt of the version the admin page had loaded. If the portal has changed since
+      // (another device, or a page left open), refuse: saving would silently undo the newer changes.
+      const updatedAt = new Date().toISOString();
+      let conflict = false;
+      await updateJSON(STORES.config, "portal_data", (cur) => {
+        conflict = !!cur?.updatedAt && body.basedOn !== cur.updatedAt;
+        return conflict ? undefined : { policies, staff, config: body.config && typeof body.config === "object" ? body.config : {}, updatedAt };
       });
-      return cors(json({ ok: true, policies: policies.length, staff: staff.length }));
+      if (conflict) return cors(json({ error: "The portal has been changed since this page was opened. Refresh the page and make your change again.", code: "CONFLICT" }, 409));
+      return cors(json({ ok: true, policies: policies.length, staff: staff.length, updatedAt }));
     }
 
     if (req.method === "POST" && action === "change_password") {
       const body = await req.json().catch(() => ({}));
       const pw = typeof body.newPassword === "string" ? body.newPassword : "";
       if (pw.length < 8) return cors(json({ error: "Password must be at least 8 characters" }, 400));
+      if (pw === DEFAULT_ADMIN_PASSWORD) return cors(json({ error: "That is the original default password — please choose a different one" }, 400));
       await store(STORES.config).setJSON("admin_auth", { ...hashSecret(pw), changedAt: new Date().toISOString() });
       return cors(json({ ok: true }));
     }
