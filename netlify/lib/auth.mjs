@@ -3,7 +3,7 @@
  * and the admin password check shared by admin-data.mjs.
  */
 import crypto from "node:crypto";
-import { STORES, store, readJSON } from "./store.mjs";
+import { STORES, store, readJSON, updateJSON } from "./store.mjs";
 
 const DEFAULT_ADMIN_PASSWORD = "greencoat2026"; // only used until ADMIN_PASSWORD is set or changed in the console
 export const TOKEN_TTL_MS = 24 * 3600 * 1000;
@@ -85,29 +85,37 @@ export async function checkAdminPassword(password) {
 
 // ── Enrolment code ───────────────────────────────────────────────────
 // Needed once, when a staff member creates their first PIN, so that someone who only knows a
-// colleague's name can't claim their account. Generated on first use; shown in the admin console.
-const ENROL_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
-function newEnrolCode() {
-  return Array.from(crypto.randomBytes(6), (b) => ENROL_ALPHABET[b % ENROL_ALPHABET.length]).join("");
-}
+// colleague's name can't claim their account. Shown in the admin console. It is a 4-digit number so
+// it is easy to pass on, which makes it guessable — so attempts are capped (see checkEnrolCode).
+const ENROL_KEY = "enrol_code_v2";
+const OLD_ENROL_KEY = "enrol_code"; // 6-character code used before; still accepted until a new code is made
+const ENROL_TRIES_KEY = "enrol_tries";
+const ENROL_MAX_TRIES = 10;
+const ENROL_WINDOW_MS = 60 * 60 * 1000;
+
 export async function getEnrolCode({ regenerate = false } = {}) {
-  const s = store(STORES.config);
-  let rec = regenerate ? null : await s.get("enrol_code", { type: "json" }).catch(() => null);
-  if (!rec?.code) {
-    rec = { code: newEnrolCode(), createdAt: new Date().toISOString() };
-    if (regenerate) await s.setJSON("enrol_code", rec);
-    else {
-      await s.setJSON("enrol_code", rec, { onlyIfNew: true });
-      rec = (await s.get("enrol_code", { type: "json" })) || rec;
-    }
+  const rec = await updateJSON(STORES.config, ENROL_KEY, (cur) =>
+    cur?.code && !regenerate ? undefined : { code: String(crypto.randomInt(1000, 10000)), createdAt: new Date().toISOString() });
+  if (regenerate) {
+    await store(STORES.config).delete(OLD_ENROL_KEY);
+    await store(STORES.config).delete(ENROL_TRIES_KEY);
   }
   return rec;
 }
+
+/** → { ok } or { ok: false, lockedUntil }. An attempt is counted before the code is compared, so
+ *  sending many guesses at once can't get past the cap. */
 export async function checkEnrolCode(input) {
   const typed = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!typed) return false;
-  const { code } = await getEnrolCode();
-  return safeEqual(typed, code);
+  if (!typed) return { ok: false };
+  const now = Date.now();
+  const tries = await updateJSON(STORES.config, ENROL_TRIES_KEY, (cur) =>
+    cur && now - cur.since < ENROL_WINDOW_MS ? { since: cur.since, count: Math.min(cur.count + 1, ENROL_MAX_TRIES + 1) } : { since: now, count: 1 });
+  if (tries.count > ENROL_MAX_TRIES) return { ok: false, lockedUntil: new Date(tries.since + ENROL_WINDOW_MS).toISOString() };
+  const [{ code }, old] = await Promise.all([getEnrolCode(), readJSON(STORES.config, OLD_ENROL_KEY)]);
+  const ok = safeEqual(typed, code) || (!!old?.code && safeEqual(typed, old.code));
+  if (ok) await store(STORES.config).delete(ENROL_TRIES_KEY);
+  return { ok };
 }
 
 export function bearer(req) {

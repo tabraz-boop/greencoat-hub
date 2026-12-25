@@ -1615,7 +1615,7 @@ async function renderPinTable() {
   const byName = Object.fromEntries(pins.map(p => [p.staffName, p]));
   const enrol = _pinsInfo?.enrolCode ? `<div class="card" style="margin-bottom:1rem;font-size:.85rem">
       <div style="font-weight:700;margin-bottom:.25rem">Enrolment code: <span style="font-family:monospace;font-size:1.15rem;letter-spacing:.2em;color:var(--teal)">${esc(_pinsInfo.enrolCode)}</span></div>
-      <div style="color:var(--text2)">Staff need this code once, when they create their first PIN. Tell staff in person or put it up in the staff room. Don't send it by email or message. Changing it doesn't affect PINs already set.</div>
+      <div style="color:var(--text2)">Staff type this 4-digit code once, when they create their first PIN. Tell staff in person or put it up in the staff room. Don't send it by email or message. Changing it doesn't affect PINs already set.</div>
       <button class="btn btn-ghost" style="margin-top:.6rem" onclick="regenerateEnrolCode()">↻ New code</button></div>` : '';
   let html = '<table style="width:100%;border-collapse:collapse;font-size:.88rem">';
   html += '<thead><tr style="border-bottom:2px solid var(--border2)">' +

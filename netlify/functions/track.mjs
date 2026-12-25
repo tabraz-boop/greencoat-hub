@@ -73,8 +73,10 @@ export default async (req) => {
       if (pinRec?.hash) {
         const session = await verifyStaffToken(body.token);
         if (!session || session.staffKey !== staffKey) return reply({ error: "Please log in with your current PIN first" }, 401);
-      } else if (!(await checkEnrolCode(body.enrolCode))) {
-        return reply({ error: body.enrolCode ? "That enrolment code isn't right — please check it with your manager." : "Enter the enrolment code from your manager to create your PIN.", needsEnrolCode: true }, 403);
+      } else {
+        const enrol = await checkEnrolCode(body.enrolCode);
+        if (enrol.lockedUntil) return reply({ error: "Too many wrong enrolment codes.", needsEnrolCode: true, lockedUntil: enrol.lockedUntil }, 429);
+        if (!enrol.ok) return reply({ error: body.enrolCode ? "That enrolment code isn't right — please check it with your manager." : "Enter the enrolment code from your manager to create your PIN.", needsEnrolCode: true }, 403);
       }
       const setAt = new Date().toISOString();
       const saved = await updateJSON(STORES.pins, staffKey, (cur) => {

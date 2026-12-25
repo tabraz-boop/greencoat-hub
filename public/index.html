@@ -1495,7 +1495,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 // ─── LIVE DATA PLACEHOLDERS ───────────────────────────────────────────────
 let CONFIG = { orgName: 'Greencoat Nursery CIC', adoptedDate: 'March 2026', reviewDate: 'March 2027' };
 const DEFAULT_STAFF = ['Ambreen Afzal','Anila Naz','Hadiya Tariq','Joanna Payne','Kiran Riaz','Kubir Hussain','Lawaiza Firdous','Momina Khatun','Muniba Zaman','Sadiyah Begum','Saira Nisa','Sidra Begum','Sunella Anjam','Taslim Yaqub','Taz Khan','Zahraa Rashid'];
-let STAFF = [...DEFAULT_STAFF];
+// Start from the last staff list this device received, so people added in the admin console are there
+// straight away (and offline). fetchLiveConfig() then refreshes it.
+let STAFF = (() => {
+  try { const s = JSON.parse(localStorage.getItem('gc_staff_list') || 'null'); if (Array.isArray(s) && s.length) return s; } catch(e) {}
+  return [...DEFAULT_STAFF];
+})();
 // ── FALLBACK QUIZ DATA ────────────────────────────────────────────────────
 // Used when AI quiz generation fails. Tier 1 = tailored questions per policy.
 // Tier 2/3 = category-based questions. Each entry: { q, options, answer (0-indexed) }
@@ -2136,7 +2141,9 @@ async function fetchLiveConfig() {
       }
       if (Array.isArray(json.data.staff) && json.data.staff.length > 0) {
         STAFF = json.data.staff;
+        try { localStorage.setItem('gc_staff_list', JSON.stringify(STAFF)); } catch(e) {}
         buildStaffSelector();
+        buildPinNames(); // the sign-in screen is usually already open by the time this arrives
         // If currently logged-in staff no longer in updated list, force re-login
         if (currentStaff && !STAFF.includes(currentStaff)) {
           logoutStaff();
@@ -3392,12 +3399,24 @@ function clearPinSession() {
   catch(e) { /* silent — session already invalid */ }
 }
 
-function showPinOverlay() {
-  const overlay = document.getElementById('pinOverlay');
-  // Populate name dropdown
+// Fill the sign-in name list from STAFF, keeping whoever is already selected.
+function buildPinNames() {
   const sel = document.getElementById('pinNameSelect');
+  if (!sel) return; // still parsing the page — showPinOverlay() fills it
+  const have = [...sel.options].slice(1).map(o => o.value);
+  if (have.length === STAFF.length && have.every((n, i) => n === STAFF[i])) return;
+  const chosen = sel.value;
   sel.innerHTML = '<option value="">— Select your name —</option>';
   STAFF.forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+  if (STAFF.includes(chosen)) sel.value = chosen;
+  else if (chosen) onPinNameChange('');
+}
+
+function showPinOverlay() {
+  const overlay = document.getElementById('pinOverlay');
+  buildPinNames();
+  document.getElementById('pinNameSelect').value = '';
+  document.getElementById('pinEnrolRow').style.display = 'none';
   pinBuffer = '';
   pinPhase = 'enter';
   pinAttempts = 0;
@@ -3565,7 +3584,10 @@ async function pinConfirmNew() {
   try {
     const { status, data } = await pinApi('set_pin', { staffName: name, pin: pinBuffer, enrolCode: enrolCode || undefined, token: session?.name === name ? session.token : undefined });
     if (status === 200 && data.token) { await pinSuccess(name, data.token, pinBuffer); showToast('PIN saved ✓', 'ok'); return; }
-    if (status === 403 && data.needsEnrolCode) { showEnrolRow(data.error); return; }
+    if (data.needsEnrolCode) {
+      const until = data.lockedUntil ? ` Try again after ${new Date(data.lockedUntil).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})}, or ask your manager to set a temporary PIN for you.` : '';
+      showEnrolRow(data.error + until); return;
+    }
     setPinMsg(data.error || 'Could not save PIN — please try again.');
     if (status === 401 || status === 409) { pinPhase = 'enter'; pinBuffer = ''; renderPinDots(); document.getElementById('pinConfirmRow').style.display = 'none'; document.getElementById('pinSub').textContent = `Enter your PIN for ${name.split(' ')[0]}`; }
   } catch(e) {
@@ -3702,11 +3724,11 @@ setInterval(() => {
     </div>
     <div class="pin-msg" id="pinMsg"></div>
     <div class="pin-enrol" id="pinEnrolRow" style="display:none">
-      <label for="pinEnrolCode">Enrolment code from your manager</label>
-      <input id="pinEnrolCode" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" placeholder="e.g. K7M2QX">
+      <label for="pinEnrolCode">4-digit enrolment code from your manager</label>
+      <input id="pinEnrolCode" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="10" placeholder="e.g. 4829">
     </div>
     <div id="pinSetupNote" class="pin-setup-note" style="display:none">
-      First time? Create a 4-digit PIN you'll remember — it keeps your progress private. You'll also need the enrolment code from your manager (just once).
+      First time? Create a 4-digit PIN you'll remember — it keeps your progress private. You'll also need the 4-digit enrolment code from your manager (just once).
     </div>
     <div class="pin-confirm-row" id="pinConfirmRow" style="display:none">
       <button class="pin-btn-confirm" onclick="pinConfirmNew()">Set PIN</button>
