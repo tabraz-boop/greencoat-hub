@@ -1127,6 +1127,7 @@ body {
   .topbar-logout:hover { background:rgba(255,255,255,.14); }
 
 #searchCount { display: none; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .35rem .25rem .5rem; font-size: .85rem; color: var(--text2); font-weight: 600; }
+.queue-mode #searchCount { display: none !important; }
 .filter-clear { background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--r-full); padding: .3rem .8rem; font: inherit; color: var(--text); cursor: pointer; }
 .priority-banner .pb-text { flex: 1; min-width: 0; }
 .sug-chip { display: inline-flex; align-items: center; }
@@ -1397,7 +1398,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         <textarea class="ai-textarea" id="aiInput" placeholder="Ask about any policy…" rows="1" oninput="autoResize(this)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAI();}"></textarea>
         <button class="ai-send-btn" onclick="sendAI().catch(e=>{showToast('AI error — please try again','err');console.error(e)})">➤</button>
       </div>
-      <div class="ai-disclaimer">AI responses are for guidance only. Always verify with your DSL.</div>
+      <div class="ai-disclaimer">AI responses are for guidance only. Always verify with your DSL. Don't enter children's or parents' names.</div>
     </div>
   </div>
 </div>
@@ -1503,7 +1504,7 @@ let CONFIG = { orgName: 'Greencoat Nursery CIC', adoptedDate: 'March 2026', revi
 const DEFAULT_STAFF = ['Ambreen Afzal','Anila Naz','Hadiya Tariq','Joanna Payne','Kiran Riaz','Kubir Hussain','Lawaiza Firdous','Momina Khatun','Muniba Zaman','Sadiyah Begum','Saira Nisa','Sidra Begum','Sunella Anjam','Taslim Yaqub','Taz Khan','Zahraa Rashid'];
 // Start from the last staff list this device received, so people added in the admin console are there
 // straight away (and offline). fetchLiveConfig() then refreshes it.
-const sortNames = list => [...list].sort((a, b) => a.localeCompare(b, 'en-GB', { sensitivity: 'base' }));
+const sortNames = list => [...list].map(String).sort((a, b) => a.localeCompare(b, 'en-GB', { sensitivity: 'base' }));
 const rememberedList = key => { try { const l = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(l) && l.length ? l : null; } catch(e) { return null; } };
 let STAFF = sortNames(rememberedList('gc_staff_list') || DEFAULT_STAFF);
 // ── FALLBACK QUIZ DATA ────────────────────────────────────────────────────
@@ -2091,6 +2092,7 @@ function applyReackRules() {
 let _lastConfigCheck = 0;
 async function refreshLiveConfig() {
   _lastConfigCheck = Date.now();
+  _docCache.clear(); // a tablet can stay open for days: fetch documents afresh too
   await fetchLiveConfig();
   buildCatNav(); updateCounts(); updateProgressUI(); renderPriorityBanner(); render();
 }
@@ -2130,7 +2132,11 @@ let queueMode = false;
 let quizCache = {};
 let preloadedQuiz = null;   // questions ready for the currently-open policy
 let preloadedQuizOffline = false; // true when questions came from the offline fallback bank
-let preloadedQuizForId = null; // policy ID these questions belong to — guards against race condition
+let preloadedQuizFor = null; // quizKey() these questions belong to — guards against race conditions and old versions
+let docOpenFor = null;       // quizKey() of the document actually shown in the reader
+let _ackJob = null;          // the Acknowledge tap being processed: { key }
+// Identifies one version of one policy, so a quiz made from an older document is never used for a new one
+const quizKey = p => `${p.id}|${p.file}|${parseInt(p.version) || 1}`;
 let aiController       = null; // AbortController for AI requests (module-scoped for cancel)
 let _loadDocController = null; // AbortController for the active loadDoc fetch
 let docSearchMatches = [], docSearchIndex = 0;
@@ -2283,7 +2289,7 @@ async function init() {
     }
     if ((e.metaKey||e.ctrlKey) && e.key === 'k') { e.preventDefault(); document.getElementById('searchInput').focus(); }
     if (e.key === 'Escape') { closeReader(); closeQuiz(); closeSettings(); closeShortcuts(); }
-    if ((e.metaKey||e.ctrlKey) && e.key === 'a' && readerOpen) { e.preventDefault(); ackCurrent(); }
+    if ((e.metaKey||e.ctrlKey) && e.key === 'a' && readerOpen && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); ackCurrent(); }
     if ((e.metaKey||e.ctrlKey) && e.key === '+') { e.preventDefault(); adjustReaderFont(1); }
     if ((e.metaKey||e.ctrlKey) && e.key === '-') { e.preventDefault(); adjustReaderFont(-1); }
     if (e.key === 'ArrowRight' && readerOpen && guidedMode) { e.preventDefault(); nextGuidedPolicy(); }
@@ -2329,7 +2335,8 @@ function loadAcks() {
 function checkCelebration(justRead) {
     if (!currentStaff) return;
     const t1 = POLICIES.filter(p => p.tier === 1);
-    if (justRead?.tier === 1 && t1.every(p => acknowledged.has(p.id))) showCelebration('Tier 1 complete!', `All ${t1.length} essential policies acknowledged`);
+    const t1Done = justRead?.tier === 1 && t1.every(p => acknowledged.has(p.id));
+    if (t1Done) showCelebration('Tier 1 complete!', `All ${t1.length} essential policies acknowledged`);
     const totalAcked = POLICIES.filter(p => acknowledged.has(p.id)).length;
     const all = POLICIES.length;
     const milestones = [1, 5, 10, 25, 50, 75, 100].filter(m => m < all).concat(all);
@@ -2365,7 +2372,7 @@ function checkCelebration(justRead) {
         setTimeout(() => banner.remove(), 4000);
         
         trackActivity('milestone', `milestone_${reachedMilestone}`, { count: totalAcked });
-        if (typeof launchConfetti === 'function') launchConfetti();
+        if (!t1Done) launchConfetti();
     }
 }
 
@@ -2385,7 +2392,21 @@ function requestStaffPinOrSwitch(name) {
   }, 50);
 }
 
+// Called when someone locks the app or a different person logs in — especially so that a quiz one person
+// has passed can't be acknowledged by the next.
+function clearForNextPerson() {
+  if (aiController) aiController.abort('replaced');
+  _quizJob = null; _ackJob = null; preloadedQuiz = null; preloadedQuizFor = null;
+  quizPolicy = null; quizAnswers = []; quizScore = 0;
+  document.getElementById('quizOverlay').classList.remove('open');
+  guidedMode = false;
+  if (readerOpen) closeReader();
+  if (aiOpen) toggleAI();
+  recentlyViewed = [];
+}
+
 function onStaffChange(name) {
+  if (currentStaff && name !== currentStaff) clearForNextPerson();
   currentStaff = name; localStorage.setItem('gc_lastStaff', name);
   // Exit queue mode if staff changes
   if (queueMode) exitQueueMode();
@@ -2583,7 +2604,7 @@ function renderRecent() {
   const strip = document.getElementById('recentStrip');
   if (!recentlyViewed.length) { strip.style.display = 'none'; return; }
   strip.style.display = 'flex';
-  strip.innerHTML = `<span class="recent-label">Recent:</span>` + recentlyViewed.slice(0,5).map(id => `<span class="recent-chip" onclick="openReader('${id}')">${(POLICIES.find(x=>x.id===id)?.title||'').slice(0,28)}…</span>`).join('');
+  strip.innerHTML = `<span class="recent-label">Recent:</span>` + recentlyViewed.slice(0,5).map(id => `<span class="recent-chip" onclick="openReader('${id}')">${escH((POLICIES.find(x=>x.id===id)?.title||'').slice(0,28))}…</span>`).join('');
 }
 function addToRecent(id) { recentlyViewed = [id, ...recentlyViewed.filter(x => x !== id)].slice(0, 6); renderRecent(); }
 
@@ -2592,22 +2613,23 @@ function openReader(id) {
   const p = POLICIES.find(x => x.id === id); if (!p) return;
   currentPolicy = p; readerOpen = true; addToRecent(id);
   document.getElementById('readerTitle').textContent = p.title;
-  if (preloadedQuizForId !== id) { preloadedQuiz = null; preloadedQuizForId = null; } // re-opening the same policy keeps its quiz
+  if (preloadedQuizFor !== quizKey(p)) { preloadedQuiz = null; preloadedQuizFor = null; } // re-opening the same version keeps its quiz
   document.getElementById('readerOverlay').classList.add('open');
   const tierCls = ['t1b','t2b','t3b'][p.tier-1];
-  document.getElementById('readerMeta').innerHTML = `<span class="reader-tag ${tierCls}">Tier ${p.tier}</span><span class="reader-tag" style="background:var(--bg3);color:var(--text2)">${p.cat}</span>${p.adopted ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Adopted: ${p.adopted}</span>` : ''}${p.version > 1 ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Version ${p.version}</span>` : ''}`
+  document.getElementById('readerMeta').innerHTML = `<span class="reader-tag ${tierCls}">Tier ${p.tier}</span><span class="reader-tag" style="background:var(--bg3);color:var(--text2)">${escH(p.cat)}</span>${p.adopted ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Adopted: ${escH(p.adopted)}</span>` : ''}${p.version > 1 ? `<span class="reader-tag" style="background:var(--bg3);color:var(--text3)">Version ${p.version}</span>` : ''}`
     + ((p.changeNote || reackDue.has(p.id)) ? `<details class="reader-update-note"${reackDue.has(p.id) && window.innerHeight > 600 ? ' open' : ''}><summary>🆕 <strong>Updated${p.updatedAt ? ' ' + new Date(p.updatedAt).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : ''}</strong>${reackDue.has(p.id) ? ' — please read it again and re-acknowledge' : ''}${p.changeNote ? ' · what changed' : ''}</summary>${p.changeNote ? `<div class="run-body">${String(p.changeNote).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>` : ''}</details>` : '');
   updateReaderAckBtn(); closeDocSearch(); loadDoc(p);
 }
 
 function updateReaderAckBtn() {
   if (!currentPolicy) return;
-  const ackBtn = document.getElementById('ackBtn');
-  if (!currentStaff) { ackBtn.disabled = true; ackBtn.textContent = '☐ Acknowledge'; return; }
-  ackBtn.disabled = false;
-  const acked = acknowledged.has(currentPolicy.id);
   const btn = document.getElementById('ackBtn');
-  btn.textContent = acked ? '✓ Acknowledged' : '☐ Acknowledge'; btn.className = 'ack-btn' + (acked ? ' acked' : '');
+  const preparing = _ackJob?.key === quizKey(currentPolicy);
+  const acked = !!currentStaff && acknowledged.has(currentPolicy.id);
+  btn.disabled = !currentStaff || preparing;
+  btn.textContent = preparing ? '⏳ Preparing quiz…' : acked ? '✓ Acknowledged' : '☐ Acknowledge';
+  btn.className = 'ack-btn' + (acked ? ' acked' : '');
+  if (!currentStaff) return;
   const dt = localStorage.getItem(`gc_ack_date_${currentPolicy.id}_${currentStaff?.replace(/\s+/g,'_')}`);
   document.getElementById('ackDate').textContent = acked && dt ? `Acknowledged ${dt}` : '';
   // Show "Next Policy" button in guided mode or after acking
@@ -2625,7 +2647,7 @@ function updateReaderAckBtn() {
   if (infoEl) infoEl.textContent = acked ? 'Policy acknowledged ✓ — your progress has been saved.' : (queueMode ? '📋 Read this policy then tap Acknowledge.' : 'Read and understood this policy? Click to acknowledge.');
 }
 
-function closeReader() { document.getElementById('readerOverlay').classList.remove('open'); readerOpen = false; currentPolicy = null; closeDocSearch(); if (guidedMode) { guidedMode = false; showToast('Guided mode paused — tap ▶ Start Reading to continue', 'info'); } if (queueMode) { renderQueueList(); } }
+function closeReader() { document.getElementById('readerOverlay').classList.remove('open'); readerOpen = false; currentPolicy = null; docOpenFor = null; _ackJob = null; closeDocSearch(); if (guidedMode) { guidedMode = false; showToast('Guided mode paused — tap ▶ Start Reading to continue', 'info'); } if (queueMode) { renderQueueList(); } }
 function startGuidedMode() {
   const queue = POLICIES.filter(p => p.tier === 1 && !acknowledged.has(p.id));
   if (!queue.length) { showToast('All Tier 1 policies already read! 🎉', 'ok'); return; }
@@ -2670,13 +2692,13 @@ async function loadDoc(p) {
   const signal = _loadDocController.signal;
   const body = document.getElementById('readerBody');
   body.innerHTML = '<div class="doc-loading"><div class="spinner"></div><p>Loading policy…</p></div>';
-  body.scrollTop = 0; updateReadProgress();
+  body.scrollTop = 0; updateReadProgress(); docOpenFor = null;
   document.getElementById('readingTime').textContent = '';
   try {
     const result = await (await docReader()).convertToHtml({ arrayBuffer: await fetchDoc(p, signal) });
     if (signal.aborted) return;
     body.innerHTML = `<div class="doc-content" id="docContent">${result.value}</div>`;
-    body.scrollTop = 0;
+    body.scrollTop = 0; docOpenFor = quizKey(p);
     // Wrap tables for mobile horizontal scroll
     body.querySelectorAll('#docContent table').forEach(t => {
       if (!t.parentElement.classList.contains('table-wrap')) {
@@ -2821,10 +2843,14 @@ async function loadChatHistory(name) {
 // All AI calls carry the staff session, so the AI allowance can only be used by people who are signed in.
 async function aiRequest(body, signal) {
   const token = getPinSession()?.token;
-  const res = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify({ ...body, token }) });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && token) markSessionNeedsLogin();
-  return data;
+  let timer;
+  if (!signal) { const c = new AbortController(); signal = c.signal; timer = setTimeout(() => c.abort(), 28000); }
+  try {
+    const res = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal, body: JSON.stringify({ ...body, token }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && token) markSessionNeedsLogin();
+    return data;
+  } finally { clearTimeout(timer); }
 }
 
 // `about`: the policy the question is about. Its full text is sent, whether or not it is open in the reader.
@@ -2900,18 +2926,30 @@ async function quickSummary(id, btn) {
 let quizPolicy = null, quizQuestions = [], quizAnswers = [], quizScore = 0;
 // ── QUIZ: Background preload + pass/fail gate ─────────────────────────
 
+// The right answer is usually written second (in the built-in quizzes and by the AI), so always tapping the
+// second option used to pass. Mix the options every time a quiz opens. Options that refer to each other
+// ("all of the above") keep their order.
+const ORDERED_OPTIONS = /\b(all|none|both|neither|either) of (the|these|them|those)\b|\b(option|answer)s? [a-d]\b|\b[a-d] (and|or) [a-d]\b/i;
+function shuffleOptions(q) {
+  if (q.options.some(o => ORDERED_OPTIONS.test(o))) return q;
+  const order = q.options.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  return { ...q, options: order.map(i => q.options[i]), correct: order.indexOf(q.correct) };
+}
+
 // One quiz request at a time: `_quizJob` is the request for the policy being read. A slower request for a
 // policy that was open earlier can no longer overwrite it. preloadQuiz() resolves when the quiz is ready (or failed).
-let _quizJob = null; // { id, promise }
+let _quizJob = null; // { key, promise }
 function preloadQuiz(policy, isRetry) {
-  if (_quizJob?.id === policy.id && !isRetry) return _quizJob.promise;
-  if (!isRetry && preloadedQuiz && preloadedQuizForId === policy.id) return Promise.resolve();
-  const job = _quizJob = { id: policy.id };
-  preloadedQuiz = null; preloadedQuizForId = null;
+  const key = quizKey(policy);
+  if (_quizJob?.key === key && !isRetry) return _quizJob.promise;
+  if (!isRetry && preloadedQuiz && preloadedQuizFor === key) return Promise.resolve();
+  const job = _quizJob = { key };
+  preloadedQuiz = null; preloadedQuizFor = null;
   job.promise = generateQuiz(policy, isRetry).catch(() => null).then(questions => {
     if (_quizJob !== job) return;
     _quizJob = null;
-    if (questions) { preloadedQuiz = questions; preloadedQuizOffline = false; preloadedQuizForId = policy.id; }
+    if (questions) { preloadedQuiz = questions; preloadedQuizOffline = false; preloadedQuizFor = key; }
   });
   return job.promise;
 }
@@ -2920,7 +2958,7 @@ async function generateQuiz(policy, isRetry) {
   let text = await policyText(policy);
   if (text.trim().length < 100 && policy.desc) text = `Policy: ${policy.title}\nCategory: ${policy.cat}\nDescription: ${policy.desc}`;
   const seed = isRetry ? ` RETRY seed:${Date.now()}` : '';
-  const prompt = `Generate exactly 3 multiple-choice questions EXCLUSIVELY about the "${policy.title}". Policy ID: ${policy.id}.${seed} IMPORTANT: Every question must be directly and only answerable from the policy text provided. Do NOT ask generic safeguarding, ratio or EYFS questions — questions must be specific to this policy's subject matter, procedures and staff responsibilities.`;
+  const prompt = `Generate exactly 3 multiple-choice questions EXCLUSIVELY about the "${policy.title}". Policy ID: ${policy.id}.${seed} IMPORTANT: Every question must be directly and only answerable from the policy text provided. Do NOT ask generic safeguarding, ratio or EYFS questions — questions must be specific to this policy's subject matter, procedures and staff responsibilities. Give 4 options per question. Make the wrong options as long, as specific and as professional-sounding as the right one: the right answer must not be the longest option.`;
   const data = await aiRequest({ messages: [{ role: 'user', content: prompt }], jsonMode: true, currentPolicy: policy.title, policyText: text });
   const parsed = JSON.parse((data.reply || '').replace(/```json|```/g, '').trim());
   const valid = (parsed?.questions || (Array.isArray(parsed) ? parsed : [])).map(q => ({ ...q, correct: parseInt(q.correct, 10) }))
@@ -2935,40 +2973,42 @@ function offlineQuiz(p) {
     correct:     typeof q.correct === 'number' ? q.correct : (q.answer ?? 0),
     explanation: q.explanation || 'Refer to the policy document for full details.'
   }));
-  return qs.length >= 3 ? qs : null;
+  return qs.length >= 2 ? qs : null; // a 2-question set needs both right (the pass mark is 66%)
 }
 
-let _ackBusy = false;
 async function ackCurrent() {
-  if (!currentPolicy || _ackBusy) return;
+  if (!currentPolicy) return;
   if (!currentStaff) { showToast('Select your name first', 'err'); return; }
-  const p = currentPolicy;
+  const p = currentPolicy, who = currentStaff, key = quizKey(p);
   // Already acknowledged — just confirm
   if (acknowledged.has(p.id)) { showToast('Already acknowledged ✓', 'ok'); return; }
+  if (docOpenFor !== key) { showToast("This policy hasn't opened yet, so it can't be acknowledged", 'info'); return; }
+  if (_ackJob?.key === key) return; // already preparing this one
 
-  // Tapping Acknowledge once is enough: wait for the knowledge check, then open it.
-  const btn = document.getElementById('ackBtn');
-  const ready = () => preloadedQuiz?.length >= 3 && preloadedQuizForId === p.id;
-  const stillHere = () => readerOpen && currentPolicy?.id === p.id;
-  _ackBusy = true; btn.disabled = true; btn.textContent = '⏳ Preparing quiz…';
+  // Tapping Acknowledge once is enough: wait for the knowledge check, then open it — unless the person has
+  // closed the policy, moved to another one, or someone else has logged in meanwhile.
+  const job = _ackJob = { key };
+  const ready = () => preloadedQuiz?.length >= 2 && preloadedQuizFor === key;
+  const stillHere = () => _ackJob === job && readerOpen && !!currentPolicy && quizKey(currentPolicy) === key && currentStaff === who;
+  updateReaderAckBtn();
   try {
     if (await policyChangedSinceOpen(p)) return;
-    if (!ready() && _quizJob?.id === p.id) await _quizJob.promise;
+    if (!ready() && _quizJob?.key === key) await _quizJob.promise;
     if (!ready() && stillHere()) await preloadQuiz(p);
     if (!stillHere()) return;
     if (!ready()) {
       const qs = offlineQuiz(p);
-      if (qs) { preloadedQuiz = qs; preloadedQuizOffline = true; preloadedQuizForId = p.id; showToast('Using offline knowledge check', 'info'); }
+      if (qs) { preloadedQuiz = qs; preloadedQuizOffline = true; preloadedQuizFor = key; showToast('Using offline knowledge check', 'info'); }
     }
     if (ready()) openQuizForAck(p);
     // No quiz of any kind available (edge case) — direct acknowledge with confirmation
     else if (confirm('Knowledge check unavailable right now.\n\nBy confirming, you have read and understood: ' + p.title)) doDirectAcknowledge(p);
-  } finally { _ackBusy = false; btn.disabled = false; if (currentPolicy) updateReaderAckBtn(); }
+  } finally { if (_ackJob === job) { _ackJob = null; updateReaderAckBtn(); } }
 }
 
 function openQuizForAck(policy) {
   quizPolicy = policy;
-  quizQuestions = preloadedQuiz;
+  quizQuestions = preloadedQuiz.map(shuffleOptions);
   quizAnswers = [];
   quizScore = 0;
   document.getElementById('quizSub').textContent = policy.title;
@@ -3113,9 +3153,9 @@ function renderOfstedPanel() {
   const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100;
   const cls = pct === 100 ? 'green' : pct >= 60 ? 'amber' : 'red'; const icon = pct === 100 ? '🟢' : pct >= 60 ? '🟡' : '🔴'; const lbl = pct === 100 ? 'Ready for inspection' : pct >= 60 ? 'Progressing' : 'Action needed';
   const panel = document.getElementById('ofstedPanel'); panel.className = `ofsted-panel show ${cls}`; document.getElementById('ofstedEmoji').textContent = icon; document.getElementById('ofstedScoreNum').textContent = pct + '%'; document.getElementById('ofstedSub').textContent = currentStaff ? `${currentStaff} — ${done}/${t1.length} Tier 1 read · ${lbl}` : lbl;
-  document.getElementById('ofstedBars').innerHTML = t1.map(p => { const acked = acknowledged.has(p.id); const col = acked ? 'var(--gc-green)' : 'var(--t1)'; return `<div class="ob-row"><div class="ob-label" title="${p.title}">${p.title.length>44?p.title.slice(0,42)+'…':p.title}</div><div class="ob-track"><div class="ob-fill" style="width:${acked?100:0}%;background:${col}"></div></div><div class="ob-pct" style="color:${col}">${acked?'✓':'–'}</div></div>`; }).join('');
+  document.getElementById('ofstedBars').innerHTML = t1.map(p => { const acked = acknowledged.has(p.id); const col = acked ? 'var(--gc-green)' : 'var(--t1)'; return `<div class="ob-row"><div class="ob-label" title="${escH(p.title)}">${escH(p.title.length>44?p.title.slice(0,42)+'…':p.title)}</div><div class="ob-track"><div class="ob-fill" style="width:${acked?100:0}%;background:${col}"></div></div><div class="ob-pct" style="color:${col}">${acked?'✓':'–'}</div></div>`; }).join('');
 }
-function printOfstedReport() { const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100; const w = window.open('', '_blank'); if (!w) { showToast('Pop-up blocked — please allow pop-ups for this site and try again', 'err'); return; } w.document.write(`<!DOCTYPE html><html><head><title>Greencoat Ofsted Readiness</title><style>body{font-family:Georgia,serif;padding:2rem;max-width:800px;margin:0 auto}h1{color:#2B6B3A;border-bottom:3px solid #2B6B3A;padding-bottom:.5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th{background:#2B6B3A;color:#fff;padding:.5rem .75rem;text-align:left;font-size:.8rem}td{padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}.score{font-size:3rem;font-weight:bold;color:${pct===100?'#16a34a':pct>=60?'#d97706':'#dc2626'}}@media print{button{display:none}}</style></head><body><h1>Greencoat Nursery CIC — Ofsted Readiness Report</h1><p><strong>Staff:</strong> ${currentStaff||'Not selected'} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB')}</p><div class="score">${pct}%</div><p>${done} of ${t1.length} Tier 1 policies acknowledged</p><table><thead><tr><th>Policy</th><th style="text-align:center">Status</th></tr></thead><tbody>${t1.map(p => `<tr><td>${p.title}</td><td style="text-align:center;color:${acknowledged.has(p.id)?'#16a34a':'#dc2626'}">${acknowledged.has(p.id)?'✓ Read':'✗ Outstanding'}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`); w.document.close(); }
+function printOfstedReport() { const t1 = POLICIES.filter(p => p.tier === 1); const done = t1.filter(p => acknowledged.has(p.id)).length; const pct = t1.length ? Math.round(done / t1.length * 100) : 100; const w = window.open('', '_blank'); if (!w) { showToast('Pop-up blocked — please allow pop-ups for this site and try again', 'err'); return; } w.document.write(`<!DOCTYPE html><html><head><title>Greencoat Ofsted Readiness</title><style>body{font-family:Georgia,serif;padding:2rem;max-width:800px;margin:0 auto}h1{color:#2B6B3A;border-bottom:3px solid #2B6B3A;padding-bottom:.5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th{background:#2B6B3A;color:#fff;padding:.5rem .75rem;text-align:left;font-size:.8rem}td{padding:.5rem .75rem;border-bottom:1px solid #ddd;font-size:.85rem}.score{font-size:3rem;font-weight:bold;color:${pct===100?'#16a34a':pct>=60?'#d97706':'#dc2626'}}@media print{button{display:none}}</style></head><body><h1>Greencoat Nursery CIC — Ofsted Readiness Report</h1><p><strong>Staff:</strong> ${escH(currentStaff||'Not selected')} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB')}</p><div class="score">${pct}%</div><p>${done} of ${t1.length} Tier 1 policies acknowledged</p><table><thead><tr><th>Policy</th><th style="text-align:center">Status</th></tr></thead><tbody>${t1.map(p => `<tr><td>${escH(p.title)}</td><td style="text-align:center;color:${acknowledged.has(p.id)?'#16a34a':'#dc2626'}">${acknowledged.has(p.id)?'✓ Read':'✗ Outstanding'}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>`); w.document.close(); }
 
 // ─── MISC ─────────────────────────────────────────────────────────────────
 function showCelebration(title, msg) { document.getElementById('celebTitle').textContent = title; document.getElementById('celebMsg').textContent = msg; document.getElementById('celebWrap').style.display = 'flex'; launchConfetti(); setTimeout(() => { document.getElementById('celebWrap').style.display = 'none'; }, 5000); }
@@ -3137,13 +3177,13 @@ function downloadCertificate() {
   const rows = ackedPolicies.map(p => {
     const dt = localStorage.getItem(`gc_ack_date_${p.id}_${currentStaff.replace(/\s+/g,'_')}`) || '—';
     const tierLabel = {1:'Tier 1 — Essential', 2:'Tier 2 — Common', 3:'Tier 3 — Library'}[p.tier];
-    return `<tr><td>${p.title}</td><td>${tierLabel}</td><td>${p.cat}</td><td style="color:#16a34a;font-weight:700">${dt}</td></tr>`;
+    return `<tr><td>${escH(p.title)}</td><td>${tierLabel}</td><td>${escH(p.cat)}</td><td style="color:#16a34a;font-weight:700">${dt}</td></tr>`;
   }).join('');
   const outstanding = POLICIES.filter(p => p.tier === 1 && !acknowledged.has(p.id));
-  const outRows = outstanding.map(p => `<li>${p.title}</li>`).join('');
+  const outRows = outstanding.map(p => `<li>${escH(p.title)}</li>`).join('');
   const w = window.open('', '_blank');
   if (!w) { showToast('Pop-up blocked — please allow pop-ups for this site and try again', 'err'); return; }
-  w.document.write(`<!DOCTYPE html><html><head><title>Policy Acknowledgement Record — ${currentStaff}</title>
+  w.document.write(`<!DOCTYPE html><html><head><title>Policy Acknowledgement Record — ${escH(currentStaff)}</title>
 <style>
   body { font-family: Georgia, serif; max-width: 900px; margin: 0 auto; padding: 2rem; color: #1a2e1e; }
   .header { display: flex; align-items: center; gap: 1.5rem; border-bottom: 3px solid #2B6B3A; padding-bottom: 1rem; margin-bottom: 1.5rem; }
@@ -3174,7 +3214,7 @@ function downloadCertificate() {
   </div>
 </div>
 <div class="score-box">
-  <div class="score-item"><div class="score-num">${currentStaff}</div><div class="score-label">Staff Member</div></div>
+  <div class="score-item"><div class="score-num">${escH(currentStaff)}</div><div class="score-label">Staff Member</div></div>
   <div class="score-item"><div class="score-num" style="color:${t1done===t1.length?'#16a34a':'#dc2626'}">${t1done}/${t1.length}</div><div class="score-label">Tier 1 (Ofsted-Critical)</div></div>
   <div class="score-item"><div class="score-num">${ackedPolicies.length}/${POLICIES.length}</div><div class="score-label">Total Policies</div></div>
   <div class="score-item"><div class="score-num">${Math.round(ackedPolicies.length/POLICIES.length*100)}%</div><div class="score-label">Overall Progress</div></div>
@@ -3185,7 +3225,7 @@ ${ackedPolicies.length > 0 ? `
 ${outstanding.length > 0 ? `
 <div class="outstanding"><h3>⚠️ Outstanding Tier 1 Policies (${outstanding.length})</h3><ul>${outRows}</ul></div>` : '<p style="color:#16a34a;margin-top:1.5rem;font-weight:bold">✅ All Tier 1 policies acknowledged — Ofsted ready!</p>'}
 <div class="sig-box">
-  <div><div class="sig-label">Staff signature</div><div class="sig-line"></div><div class="sig-label">${currentStaff}</div></div>
+  <div><div class="sig-label">Staff signature</div><div class="sig-line"></div><div class="sig-label">${escH(currentStaff)}</div></div>
   <div><div class="sig-label">Manager signature</div><div class="sig-line"></div><div class="sig-label">Date: ${today}</div></div>
 </div>
 <div style="margin-top:2rem;text-align:center"><button onclick="window.print()" style="padding:.65rem 1.5rem;background:#2B6B3A;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:.9rem">🖨 Print this Record</button></div>
@@ -3605,6 +3645,7 @@ function promptReauth(message) {
 window.addEventListener('online', () => { if (currentStaff && !getPinSession()?.token) promptReauth('Back online — enter your PIN so your progress syncs'); });
 
 function logoutStaff() {
+  clearForNextPerson();
   clearPinSession();
   currentStaff = '';
   // Update dropdown

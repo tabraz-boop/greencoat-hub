@@ -17,3 +17,8 @@
   for = "/admin.html"
   [headers.values]
     X-Frame-Options = "DENY"
+
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Frame-Options = "DENY"

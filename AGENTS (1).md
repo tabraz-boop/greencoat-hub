@@ -55,7 +55,7 @@ netlify.toml      — publish=public, functions=netlify/functions
      
 6. **Always use `/api/*` paths in frontend code**, never `/.netlify/functions/*` directly. The `netlify.toml` redirect handles translation.  
      
-7. **Do not touch the Gemini model waterfall in `ai.mjs`** unless specifically asked. `MODEL_PREFERENCE` is intersected at runtime with the models the key can use (ListModels), so retired models are skipped automatically. Override with the `GEMINI_MODELS` env var (comma-separated).  
+7. **Do not touch the Gemini model waterfall in `ai.mjs`** unless specifically asked. `MODEL_PREFERENCE` has one order for staff questions and one for quizzes (see "AI models, plan and terms"). It is intersected at runtime with the models the key can use (ListModels), so retired models are skipped automatically. Override with the `GEMINI_MODELS` env var (comma-separated).  
      
 8. **Do not modify the God Prompt** in `ai.mjs` unless specifically asked. It encodes legally binding EYFS ratio rules and nursery-specific compliance logic that is non-trivial to restore if broken.
 
@@ -250,7 +250,21 @@ Safeguarding · Staffing · Child Development · Health & Safety · GDPR & Infor
 | `jsonMode` | `boolean` | `true` for quiz generation |
 | `currentPolicy` | `string` | Title of currently open policy |
 | `policyText` | `string` | Full extracted text of open policy |
-| `policyCatalog` | `string` | All 118 policy summaries (when no doc is open) |
+| `policyCatalog` | `string` | All policy summaries (when no doc is open) |
+
+### AI models, plan and terms (checked 25 December 2026)
+
+| Model | Used for | Free allowance |
+| :---- | :---- | :---- |
+| `gemini-3.1-flash-lite` | Staff questions first, quizzes second | 15 a minute, 500 a day |
+| `gemini-3.5-flash-lite` | Quizzes first, staff questions second | 15 a minute, 500 a day (shared with `gemini-flash-lite-latest`) |
+| `gemini-helium` | Last backup for both | 5 a minute, 20 a day |
+
+- **Why 3.1 answers staff questions although 3.5 is newer**: asked the same staffing-ratio questions through the live site, 3.1 was right 32 times out of 32 (usually 0.9s) and 3.5 26 out of 28 (usually 2.4s; one reply was just "I", one wrongly said it had no information). Quizzes were valid every time on both. Repeat the comparison before changing the order.  
+- **3.1 may be retired from 7 May 2027.** Google's replacement is 3.5. The app moves over by itself.  
+- **Newer models need different settings** (`settingsFor()`): no `temperature`, and brief thinking on everything except Flash-Lite.  
+- **Newer models sometimes write sums as LaTeX.** `plainMaths()` turns that into ordinary text before staff see it.  
+- **Google's terms** (https://aistudio.google.com/docs/terms, effective 23 March 2026) say apps for users in the UK may use only the **paid** plan, and must not be aimed at or likely to be used by under-18s. The paid plan has no daily limit this small. A quiz or question costs roughly $0.0025 (about 2,300 tokens in and 700 out at $0.30 / $2.50 per million). Prepaid credit expires after 12 months; when it runs out Google answers 402 and the app says so (`AI_NO_CREDIT`).
 
 ### Quiz generation
 
@@ -330,11 +344,15 @@ Light and dark mode via `data-theme="light|dark"` on `<html>`. Text size via `da
 
 - **Staff lists are always shown alphabetically** (`sortNames`) in the portal and the admin console, whatever order they are stored in.
 - **AI needs a staff session.** `POST /api/ai` requires `token` (use `aiRequest()` in `index.html`); without it the endpoint returns 401 `LOGIN_REQUIRED`. The full policy text is sent (up to 60,000 characters) for chat, summaries and quizzes via `policyText(p)`, whether or not the policy is open.
-- **Quiz requests** go through `preloadQuiz()` / `_quizJob`: a late answer for another policy is discarded, and Acknowledge waits for the quiz. Closing a part-answered quiz makes new questions.
+- **Quizzes belong to one version of one policy** (`quizKey(p)` = id + file + version). `preloadQuiz()` / `_quizJob` discard a late answer for anything else, and Acknowledge waits for the quiz. Closing a part-answered quiz makes new questions.
+- **Quiz options are shuffled every time a quiz opens** (`shuffleOptions`). The right answer is written second in 74 of the 86 built-in questions and often by the AI, so without this, always tapping the second option passed 26 of the 29 built-in quizzes. Never show options in their stored order. Built-in sets may have 2 questions (both must be right).
+- **A policy can only be acknowledged once its document has opened** (`docOpenFor`).
+- **Shared tablets**: `clearForNextPerson()` runs on lock and when a different person logs in. It closes the quiz and reader, so a passed quiz can't be acknowledged by the next person. Re-entering your own PIN keeps your place.
+- **Admin saves go through `commit()`** in `admin.html`. The page's lists change only after the server accepts them. The request carries `basedOn` (the `updatedAt` it loaded) and the server answers 409 if the portal has changed since, so a page left open elsewhere, or one that failed to load, can't overwrite newer staff or policies.
 - **AI output and policy fields are untrusted**: use `escH()` / `formatAI()` before putting them in `innerHTML`.
 - **Filters**: set state with `setTier` / `setSite` / `setCat`; `syncFilterButtons()` (called by `render()`) highlights the side menu and phone buttons.
 - **Offline** (`public/sw.js`): network first, saved copy only when the network fails or is slow. Never touches `/admin*` or `/api/*` except `/api/policy-file`. Change `CACHE` if the caching rules change.
-- **Admin password**: the original default was readable in the old page. It stops working once a password is set in Settings, even if `ADMIN_PASSWORD` still holds it.
+- **Admin password**: the original default was readable in the old page. It stops working once a different password is set in Settings, even if `ADMIN_PASSWORD` still holds it. Until then it is accepted and flagged (`usingDefault`), including when it was itself saved from Settings, so nobody is locked out.
 
 ## Known Issues to Fix (Prioritised)
 

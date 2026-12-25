@@ -70,19 +70,19 @@ export async function verifyStaffToken(token) {
 }
 
 // ── Admin password ────────────────────────────────────────────────────
-// Valid if it matches ADMIN_PASSWORD (Netlify env — always works, so the owner can recover access),
-// or the password set from the admin console (stored hashed in Blobs). The original default was
-// readable in the old admin page, so it only works until another password is set in the console —
-// even if ADMIN_PASSWORD still holds it.
+// Valid if it matches ADMIN_PASSWORD (Netlify env — works for recovery) or the password set from the
+// admin console (stored hashed in Blobs). The original default was readable in the old admin page, so it
+// is accepted only while no other password has been set: a new one set in the console retires it, even
+// if ADMIN_PASSWORD still holds it. `usingDefault` makes the console ask for a change.
 export async function checkAdminPassword(password) {
   if (!password) return { ok: false };
   const envPass = process.env.ADMIN_PASSWORD || "";
-  const stored = await readJSON(STORES.config, "admin_auth");
-  if (safeEqual(password, DEFAULT_ADMIN_PASSWORD)) {
-    return !stored?.hash && (!envPass || envPass === DEFAULT_ADMIN_PASSWORD) ? { ok: true, usingDefault: true } : { ok: false };
-  }
-  if (envPass && safeEqual(password, envPass)) return { ok: true, usingDefault: false };
-  if (stored?.hash && verifySecret(password, stored)) return { ok: true, usingDefault: false };
+  const isDefault = safeEqual(password, DEFAULT_ADMIN_PASSWORD);
+  if (!isDefault && envPass && safeEqual(password, envPass)) return { ok: true, usingDefault: false };
+  // Not readJSON(): if this read fails, stop — don't treat it as "no password has been set"
+  const stored = await store(STORES.config).get("admin_auth", { type: "json" });
+  if (stored?.hash && verifySecret(password, stored)) return { ok: true, usingDefault: isDefault };
+  if (isDefault && !stored?.hash && (!envPass || envPass === DEFAULT_ADMIN_PASSWORD)) return { ok: true, usingDefault: true };
   return { ok: false };
 }
 
